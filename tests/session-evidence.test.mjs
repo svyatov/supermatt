@@ -609,6 +609,47 @@ for (const [host, metadata, message, envKey] of [
       : [host === "omp" ? "Resumed OMP evidence" : "Resumed Codex evidence"]);
   });
 
+  test(`${host} matches a Windows workspace with a differently cased drive letter`, { skip: process.platform !== "win32" }, (t) => {
+    const root = workspace(t);
+    const directory = host === "claude" ? join(root, "projects") : host === "codex" ? join(root, "sessions") : root;
+    mkdirSync(directory, { recursive: true });
+    const session = join(directory, "resumed-session.jsonl");
+    const upper = "C:\\workspace\\project";
+    const lower = "c:\\workspace\\project";
+    const transcript = structuredClone(metadata);
+    const identity = host === "codex" ? transcript.payload : transcript;
+    identity.cwd = upper;
+    const records = host === "claude"
+      ? [{ ...transcript, ...message }, { ...transcript, ...message, cwd: lower }]
+      : [transcript, message];
+    writeFileSync(session, records.map((record) => JSON.stringify(record)).join("\n"));
+    const env = { [envKey]: root };
+
+    for (const request of [session, "resumed-session"]) {
+      for (const cwd of [upper, lower]) {
+        const result = run(["--host", host, "--cwd", cwd, "--session", request], env);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(JSON.parse(result.stdout).sessions[0].path, realpathSync(session));
+      }
+    }
+
+    for (const cwd of ["c:\\workspace\\other", "c:\\workspace\\Project", "D:\\workspace\\project"]) {
+      const result = run(["--host", host, "--cwd", cwd, "--session", session], env);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /mismatched/i);
+    }
+
+    if (host === "claude") {
+      const [first, second] = records;
+      delete first.sessionId;
+      delete second.sessionId;
+      writeFileSync(session, records.map((record) => JSON.stringify(record)).join("\n"));
+      const result = run(["--host", host, "--cwd", lower, "--session", "resumed-session"], env);
+      assert.equal(result.status, 0, result.stderr);
+    }
+  });
+
+
   test(`${host} stops unrelated metadata lookup before a large malformed tail`, (t) => {
     const home = workspace(t);
     const root = join(home, "sessions");

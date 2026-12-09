@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- `retro`: matches transcript workspaces on Windows even when the drive letter uses different casing.
+
 ## [0.25.2] - 2026-12-04
 
 ### Fixed

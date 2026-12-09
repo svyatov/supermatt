@@ -16,6 +16,13 @@ function inside(root, path) {
   return withinPath(realpathSync(root), realpathSync(path));
 }
 
+function sameWorkspace(workspace, cwd) {
+  const resolved = resolve(workspace);
+  if (process.platform !== "win32") return resolved === cwd;
+  const normalizeDrive = (path) => path.replace(/^[a-z](?=:)/i, (letter) => letter.toLowerCase());
+  return normalizeDrive(resolved) === normalizeDrive(cwd);
+}
+
 function withinPath(root, path) {
   const rel = relative(root, path);
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
@@ -140,7 +147,7 @@ function activeEntries(entries) {
 
 function ompRecords(path, main = false, cwd, entries = jsonl(path)) {
   const header = entries.find(({ value }) => value?.type === "session")?.value;
-  if (!header || resolve(header.cwd) !== cwd) fail(`unsupported or mismatched OMP transcript at ${path}`);
+  if (!header || !sameWorkspace(header.cwd, cwd)) fail(`unsupported or mismatched OMP transcript at ${path}`);
   const records = [];
   for (const { line, value } of activeEntries(entries)) {
     if (["compaction", "branch_summary", "summary"].includes(value?.type)) {
@@ -301,7 +308,7 @@ function genericRecords(path, host, main, cwd, gaps) {
     : entries.flatMap(({ value }) => value?.type === "session_meta" && typeof value.payload?.cwd === "string" ? [value.payload.cwd] : []);
   const matchesWorkspace = (workspace, index) => {
     if (host === "claude" && (!main || index > 0)) return isAbsolute(workspace) && withinPath(cwd, workspace);
-    return resolve(workspace) === cwd;
+    return sameWorkspace(workspace, cwd);
   };
   if (!workspaces.length || !workspaces.every(matchesWorkspace)) {
     fail(`unsupported or mismatched ${host} transcript at ${path}`);
@@ -398,8 +405,8 @@ function requestedFile(host, request, roots, cwd) {
         if (typeof id === "string") {
           identified = true;
           // The first complete identity ends discovery; selected transcripts are still parsed in full.
-          if (typeof item.cwd === "string") return id === request && resolve(item.cwd) === cwd;
-        } else if (named && typeof item.cwd === "string" && resolve(item.cwd) === cwd) {
+          if (typeof item.cwd === "string") return id === request && sameWorkspace(item.cwd, cwd);
+        } else if (named && typeof item.cwd === "string" && sameWorkspace(item.cwd, cwd)) {
           fallback = true;
         }
       }
