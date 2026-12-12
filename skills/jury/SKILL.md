@@ -3,7 +3,7 @@ name: jury
 description: "Put a question or decision to a jury of 3 or 5 subagents: blind independent votes, one anonymized review round, and a verdict with the vote, dissent, and first action when at least one blind vote succeeds."
 argument-hint: "<question or decision> [5 for a five-seat panel]"
 disable-model-invocation: true
-compatibility: Requires independent subagents. Uses the repository peer policy to keep every seat on the host or select a capability-aware Claude, Codex, Cursor Agent, or OMP adapter.
+compatibility: Requires independent subagents. Uses the repository peer policy to keep every seat on the host or select a capability-aware Claude, Codex, Cursor Agent, OMP, or Antigravity (`agy`) adapter.
 license: MIT
 ---
 
@@ -57,11 +57,12 @@ codex exec --ignore-user-config --disable apps --disable plugins -s read-only -c
 claude -p --safe-mode --strict-mcp-config --tools Read Grep Glob --permission-mode dontAsk [--model "$MODEL"] [--effort "$EFFORT"] --no-session-persistence < "<temp dir>/juror.prompt.md" > "<temp dir>/vote.md" 2> "<temp dir>/peer.log"
 agent -p --mode=ask --workspace "$REPO_ROOT" --output-format text [--model "$MODEL"] < "<temp dir>/juror.prompt.md" > "<temp dir>/vote.md" 2> "<temp dir>/peer.log"
 omp -p --mode text --cwd "$REPO_ROOT" --no-session --no-title --no-tools --approval-mode always-ask --no-skills --no-rules --no-extensions [--model "$MODEL"] [--thinking "$EFFORT"] < "<temp dir>/juror.prompt.md" > "<temp dir>/vote.md" 2> "<temp dir>/peer.log"
+agy -p --mode plan --sandbox --disable-slash-commands --output-format text [--model "$MODEL"] [--effort "$EFFORT"] < "<temp dir>/juror.prompt.md" > "<temp dir>/vote.md" 2> "<temp dir>/peer.log"
 ```
 
-Square-bracketed pairs are conditional notation. Omit them for null values, and never build or re-evaluate a command string. Cursor never receives `--force`, `--yolo`, `--approve-mcps`, `--worktree`, `--resume`, `--continue`, or `--trust`.
+Square-bracketed pairs are conditional notation. Omit them for null values, and never build or re-evaluate a command string. Cursor never receives `--force`, `--yolo`, `--approve-mcps`, `--worktree`, `--resume`, `--continue`, or `--trust`. Antigravity (`agy`) never receives `--dangerously-skip-permissions`, `--mode auto`, `--mode accept-edits`, `--continue`, `--resume`, `--conversation`, or `--remote-agent`.
 
-Immediately before each Cursor or OMP vote and review process, obtain the harness contract's interactive confirmation. Declined or unavailable confirmation replaces that seat with a host subagent. Cursor Ask mode prevents agent edits but still inherits user and repository rules, MCP, plugins, executable hooks, and persistent sessions. OMP receives no repository tools. For OMP, append every cited text source needed to assess the brief to the prompt exactly once between matching nonce-delimited `BEGIN` and `END` lines. If required evidence does not fit, replace the OMP seat with a host seat and record incomplete external coverage.
+Immediately before each Cursor, OMP, or Antigravity (`agy`) vote and review process, obtain the harness contract's interactive confirmation. Declined or unavailable confirmation replaces that seat with a host subagent. Cursor Ask mode prevents agent edits but still inherits user and repository rules, MCP, plugins, executable hooks, and persistent sessions. Antigravity (`agy -p`) in plan mode with terminal sandboxing still inherits user and workspace rules, MCP servers, plugins, executable hooks, and persists conversations locally under `~/.gemini/antigravity-cli/brain/`. OMP receives no repository tools. For OMP, append every cited text source needed to assess the brief to the prompt exactly once between matching nonce-delimited `BEGIN` and `END` lines. If required evidence does not fit, replace the OMP seat with a host seat and record incomplete external coverage.
 
 Read the answer from `vote.md`, never from process output. Accept the external seat only when the process exits zero and the answer contains a usable vote block as defined below. On timeout, nonzero status, empty or malformed output, missing evidence, usage limit, authentication failure, or rejected configured value, read `peer.log`, replace it with a host subagent using the same lens, and record the configured CLI, model, effort, and exact failure for the Panel line. An explicit mode never tries another external CLI.
 
@@ -155,4 +156,4 @@ First action: <one concrete step>
 Panel: <N> seats (<seats per established model family, plus unverified external seats>), lenses <list>. Peer policy: CLI <name or host-only>, model <configured value or default>, effort <configured value, default, or unsupported>, family <status>, isolation <level>. <disabled reason, drops, or swaps with exact failures>
 ```
 
-When every seat ran on one established model family, or external family independence is unknown, end the Panel line with: "Cross-family independence was not established, so the seats can share a blind spot." Cursor's Panel entry states inherited configuration and session persistence. OMP's entry states evidence-only inspection. When the user comes back with the result of the Test, run the jury again from Step 2 with that result as a fact.
+When every seat ran on one established model family, or external family independence is unknown, end the Panel line with: "Cross-family independence was not established, so the seats can share a blind spot." Cursor's Panel entry states inherited configuration and session persistence. Antigravity's Panel entry states `external; family unverified` (unless authoritative provider metadata proves distinct families) plus inherited user and workspace rules, MCP servers, plugins, executable hooks, and local session persistence. OMP's entry states evidence-only inspection. When the user comes back with the result of the Test, run the jury again from Step 2 with that result as a fact.

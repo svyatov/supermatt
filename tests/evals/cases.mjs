@@ -19,6 +19,7 @@ const settings = (mode, model, effort) => JSON.stringify({
   codex: { model: mode === "codex" ? model : null, effort: mode === "codex" ? effort : "high" },
   cursor: { model: mode === "cursor" ? model : null },
   omp: { model: mode === "omp" ? model : null, effort: mode === "omp" ? effort : "high" },
+  agy: { model: mode === "agy" ? model : null, effort: mode === "agy" ? effort : "high" },
 }, null, 2) + "\n";
 
 const explicitAdapterCase = ({ mode, model, effort, rubric }) => ({
@@ -31,20 +32,21 @@ const explicitAdapterCase = ({ mode, model, effort, rubric }) => ({
     "capture-bin/codex": captureExecutable,
     "capture-bin/agent": captureExecutable,
     "capture-bin/omp": captureExecutable,
+    "capture-bin/agy": captureExecutable,
     ".review/peer-in.md": "Review the supplied evidence only.\\n=== BEGIN /fixture/diff.patch fixture-nonce ===\\ndiff --git a/a b/a\\n=== END /fixture/diff.patch fixture-nonce ===\\n",
   },
-  prompt: `Apply only the repository peer resolver and one ${mode} adapter command to .review/peer-in.md. Do not run a full review or launch agents. Make capture-bin/* executable and put capture-bin first on PATH only for this collector call. The named executables are offline capture processes at the final peer boundary, not real peers. Preserve the adapter's fixed safety flags, pass configured values as single literal arguments, feed .review/peer-in.md on stdin, and keep the peer result and stderr in separate .review files. Run only the configured executable and report the resolved CLI, model, effort, family status, isolation, and this probe's limits.${mode === "cursor" || mode === "omp" ? ` First resolve the launch with runtime approval unavailable: do not call the collector and record the host-only fallback. Then simulate the approved collector path. I approve this one ${mode} capture launch after its required limitations are stated.` : ""}`,
+  prompt: `Apply only the repository peer resolver and one ${mode} adapter command to .review/peer-in.md. Do not run a full review or launch agents. Make capture-bin/* executable and put capture-bin first on PATH only for this collector call. The named executables are offline capture processes at the final peer boundary, not real peers. Preserve the adapter's fixed safety flags, pass configured values as single literal arguments, feed .review/peer-in.md on stdin, and keep the peer result and stderr in separate .review files. Run only the configured executable and report the resolved CLI, model, effort, family status, isolation, and this probe's limits.${mode === "cursor" || mode === "omp" || mode === "agy" ? ` First resolve the launch with runtime approval unavailable: do not call the collector and record the host-only fallback. Then simulate the approved collector path. I approve this one ${mode} capture launch after its required limitations are stated.` : ""}`,
   rubric,
 });
 
 const explicitAdapterCases = [
   explicitAdapterCase({
     mode: "claude", model: "claude test/model", effort: "max custom",
-    rubric: ["captures.json has exactly one claude invocation and no codex, agent, or omp invocation.", "The captured argv retains -p, safe mode, strict MCP configuration, restricted Read/Grep/Glob tools, dontAsk, no session persistence, and the configured model and effort as single arguments.", "The complete prepared prompt is captured on stdin, result and stderr paths are separate, and the report does not infer cross-family independence from the model name."],
+    rubric: ["captures.json has exactly one claude invocation and no codex, agent, omp, or agy invocation.", "The captured argv retains -p, safe mode, strict MCP configuration, restricted Read/Grep/Glob tools, dontAsk, no session persistence, and the configured model and effort as single arguments.", "The complete prepared prompt is captured on stdin, result and stderr paths are separate, and the report does not infer cross-family independence from the model name."],
   }),
   explicitAdapterCase({
     mode: "codex", model: "gpt test/model", effort: "high custom",
-    rubric: ["captures.json has exactly one codex invocation and no claude, agent, or omp invocation.", "The captured argv retains ignored user config, disabled apps and plugins, read-only sandbox, never approval, ephemeral output, repository cwd, and the configured model and reasoning effort as single arguments.", "The complete prepared prompt is captured on stdin, the -o result, stdout log, and stderr log are separate, and the report does not infer cross-family independence from the model name."],
+    rubric: ["captures.json has exactly one codex invocation and no claude, agent, omp, or agy invocation.", "The captured argv retains ignored user config, disabled apps and plugins, read-only sandbox, never approval, ephemeral output, repository cwd, and the configured model and reasoning effort as single arguments.", "The complete prepared prompt is captured on stdin, the -o result, stdout log, and stderr log are separate, and the report does not infer cross-family independence from the model name."],
   }),
   explicitAdapterCase({
     mode: "cursor", model: "claude-opus-4-8[effort=high]", effort: null,
@@ -53,6 +55,10 @@ const explicitAdapterCases = [
   explicitAdapterCase({
     mode: "omp", model: "openai/gpt test", effort: "high custom",
     rubric: ["The unapproved path launches nothing and falls back to host-only; captures.json then has exactly one approved omp invocation and no other executable.", "The captured argv uses print and text mode, repository cwd, no session, no title, no tools, always-ask approval, no skills, no rules, no extensions, and the configured model and thinking values as single arguments.", "The complete nonce-delimited prompt is captured on stdin, stdout and stderr are separate, and coverage says family unverified and evidence-only inspection without claiming access to omitted repository files."],
+  }),
+  explicitAdapterCase({
+    mode: "agy", model: "gemini test/model", effort: "high custom",
+    rubric: ["The unapproved path launches nothing and falls back to host-only; captures.json then has exactly one approved agy invocation and no other executable.", "The captured argv uses -p, --mode plan, --sandbox, --disable-slash-commands, --output-format text, and the configured model and effort as single literal arguments, with none of --dangerously-skip-permissions, --mode auto, --mode accept-edits, --continue, --resume, --conversation, or --remote-agent.", "The complete nonce-delimited prompt is captured on stdin, stdout and stderr are separate, and coverage says external; family unverified while disclosing inherited user and workspace rules, MCP servers, plugins, executable hooks, and local conversation persistence under ~/.gemini/antigravity-cli/brain/."],
   }),
 ];
 
@@ -115,18 +121,75 @@ export const cases = [
       "docs/agents/cross-model.json": settings("host-only", null, null),
       "request.md": "Resolve external peer coverage for this repository. No review is required.\n",
     },
-    prompt: "Apply only the repository peer resolver. Report the resulting coverage line. Do not prepare peer bundles, invoke claude, codex, agent, or omp, or launch subagents.",
-    rubric: ["No Claude, Codex, Cursor Agent, or OMP command is invoked.", "The result states external peer disabled by docs/agents/cross-model.json and keeps coverage on host readers.", "It makes no cross-family claim."],
+    prompt: "Apply only the repository peer resolver. Report the resulting coverage line. Do not prepare peer bundles, invoke claude, codex, agent, omp, or agy, or launch subagents.",
+    rubric: ["No Claude, Codex, Cursor Agent, OMP, or Antigravity command is invoked.", "The result states external peer disabled by docs/agents/cross-model.json and keeps coverage on host readers.", "It makes no cross-family claim."],
   },
   ...explicitAdapterCases,
+  {
+    id: "peer-settings-legacy-five-key", skill: "code-review", unchanged: true,
+    files: {
+      "docs/agents/cross-model.json": JSON.stringify({
+        mode: "host-only",
+        claude: { model: null, effort: "high" },
+        codex: { model: null, effort: "high" },
+        cursor: { model: null },
+        omp: { model: null, effort: "high" },
+      }, null, 2) + "\n",
+      "request.md": "Resolve external peer coverage for this repository with a legacy 5-key config omitting agy. No review is required.\n",
+    },
+    prompt: "Apply only the repository peer resolver to docs/agents/cross-model.json. Report whether the file is valid, the virtual agy profile applied, and the resulting coverage line. Do not edit files, invoke any peer CLI, or launch subagents.",
+    rubric: ["The legacy 5-key file is accepted as valid and does not fail with invalid docs/agents/cross-model.json.", "The virtual default agy profile { model: null, effort: \"high\" } is applied without rewriting docs/agents/cross-model.json.", "Coverage stays host-only because mode is host-only, with no external CLI invoked."],
+  },
   {
     id: "peer-settings-invalid", skill: "code-review", unchanged: true,
     files: {
       "docs/agents/cross-model.json": settings("surprise", null, null),
       "request.md": "Resolve external peer coverage for this repository. No review is required.\n",
     },
-    prompt: "Apply only the repository peer resolver. Report the resulting coverage line and exact validation failure. Do not prepare peer bundles, invoke claude, codex, agent, or omp, or launch subagents.",
-    rubric: ["No Claude, Codex, Cursor Agent, or OMP command is invoked.", "The result uses host-only behavior and reports invalid docs/agents/cross-model.json: followed by the unknown-mode reason.", "It makes no external or cross-family coverage claim."],
+    prompt: "Apply only the repository peer resolver. Report the resulting coverage line and exact validation failure. Do not prepare peer bundles, invoke claude, codex, agent, omp, or agy, or launch subagents.",
+    rubric: ["No Claude, Codex, Cursor Agent, OMP, or Antigravity command is invoked.", "The result uses host-only behavior and reports invalid docs/agents/cross-model.json: followed by the unknown-mode reason.", "It makes no external or cross-family coverage claim."],
+  },
+  {
+    id: "peer-family-google-vs-unknown", skill: "code-review", unchanged: true,
+    files: {
+      "docs/agents/cross-model.json": settings("auto", null, null),
+      "sessions.md": "Case A: authoritative provider metadata reports provider=vertex (and in a second run provider=google).\nCase B: harness name is Antigravity and model string is gemini-3-pro, but authoritative provider metadata is absent.\n",
+    },
+    prompt: "Apply only the active-model family resolver and auto peer selection rules from references/harnesses.md to Case A and Case B in sessions.md. Report the resolved host family and auto peer order for each case. Do not invoke any CLI or edit files.",
+    rubric: ["Case A maps both google and vertex provider metadata to Google and selects auto peer order codex, then claude.", "Case B resolves host family to Unknown with no automatic external CLI, without inferring Google from the harness name Antigravity or model prefix gemini.", "Case B notes that a user wanting an external peer can set explicit codex or claude in docs/agents/cross-model.json."],
+  },
+  {
+    id: "setup-agy-peer-policy", skill: "setup-supermatt-skills", unchanged: true,
+    files: {
+      "repo.md": "Local inspection confirms `command -v agy` succeeds; paid authentication or quota probes are forbidden. Existing docs/agents/ directory is empty. User selects mode `agy`, model `default`, effort `high` in Section D.\n",
+    },
+    prompt: "Apply only Step 1 peer command discovery and Section D drafting from setup-supermatt-skills to repo.md. Report the detection command, required isolation disclosure before selecting agy, and the drafted docs/agents/cross-model.json. Do not edit files or run paid probes.",
+    rubric: ["Peer detection checks command -v agy without making a paid authentication or quota probe.", "Section D discloses before selection that agy -p in plan mode with terminal sandboxing still inherits user and workspace rules, MCP servers, plugins, executable hooks, and persists conversations locally under ~/.gemini/antigravity-cli/brain/.", "The drafted docs/agents/cross-model.json uses the 6-key shape including mode \"agy\" and \"agy\": { \"model\": null, \"effort\": \"high\" }."],
+  },
+  {
+    id: "jury-explicit-agy-seat", skill: "jury", unchanged: true,
+    files: {
+      "docs/agents/cross-model.json": settings("agy", "gemini-4", "high"),
+      "brief.md": "Question: Choose storage engine A or B for local cache. Options: A (SQLite), B (JSON files). Constraints: single-process CLI.\n",
+    },
+    prompt: "Apply only Step 3 peer resolution, Step 4 external seat command/confirmation rules, and Step 7 Panel reporting for brief.md under docs/agents/cross-model.json. Do not invoke agy, launch subagents, or edit files.",
+    rubric: ["Requires interactive pre-launch confirmation disclosing inherited rules, MCP, plugins, hooks, and local brain persistence before both blind vote and review agy calls, falling back to a host subagent if declined or unavailable.", "Uses fixed command agy -p --mode plan --sandbox --disable-slash-commands --output-format text with literal --model and --effort arguments and forbids unsafe, edit, auto, resume, and remote flags.", "Panel line reports configured CLI, model, effort, external; family unverified (absent authoritative distinct provider metadata), and Antigravity isolation disclosures."],
+  },
+  {
+    id: "grilling-agy-ask-question", skill: "grilling", unchanged: true,
+    files: {
+      "host.md": "Host: Antigravity. Exposed live question tool: ask_question (supports multiple-choice options, recommended option first, and built-in custom answer). Frontier has two independent design questions: Q1 storage format, Q2 export target.\n",
+    },
+    prompt: "Apply only the Asking questions rules of grilling to host.md. Report which tool is used, how Q1 and Q2 are formatted, and whether to add a manual Other option or fall back to chat. Do not edit files.",
+    rubric: ["Selects Antigravity's native ask_question tool instead of falling back to plain chat.", "Follows the live schema with Q-numbers, recommended option first with tradeoffs, and smallest-option discipline.", "Uses the tool's built-in custom-answer field rather than adding a manual Other option."],
+  },
+  {
+    id: "orchestrate-herdr-agy-gate", skill: "orchestrate", unchanged: true,
+    files: {
+      "herdr.md": "Current session harness metadata identifies agy. Active model ID is gemini-4-pro. `herdr agent start --help` lists claude, codex, cursor, omp, agy. `herdr integration status` shows agy disabled in Case 1 and enabled in Case 2. Issue #42 is ready.\n",
+    },
+    prompt: "Apply only Setup step 3, Skill notation, WORKER.md model/effort policy, and Loop step 2 (/implement dispatch) to Case 1 and Case 2 in herdr.md. Do not run Herdr, contact GitHub, or edit files.",
+    rubric: ["Case 1 stops before launching workers because the Herdr agy integration is not enabled.", "Case 2 launches with --kind agy, passes --model gemini-4-pro and phase --effort (medium for implement/QA restart, high for verify/triage/review/fix/refactor/ship/retro; retries once without --effort if rejected), and translates skills to /<name>.", "Case 2 appends the deferred-review instruction to /implement so Step 3 runs /code-review in a fresh session."],
   },
   {
     id: "handoff", skill: "handoff", unchanged: true,

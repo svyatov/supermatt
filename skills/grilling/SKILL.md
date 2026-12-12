@@ -21,6 +21,7 @@ In delegated mode, replace this skill's human question, answer, and final-confir
 Ask in the main conversation through the host's live question capability when it is available, permitted in the current mode, and can represent the question:
 
 - **Claude Code:** `AskUserQuestion`.
+- **Antigravity:** `ask_question`.
 - **Codex:** `request_user_input`, or `request_user_input_async` when that is the exposed permitted form.
 - **Cursor:** its ask-question capability.
 - **OMP:** `ask`.

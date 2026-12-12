@@ -23,6 +23,8 @@ jobs:
       - run: curl -fsSL https://claude.ai/install.sh | bash
       - run: ~/.local/bin/claude plugin validate --strict .
       - run: ~/.local/bin/claude plugin validate --strict ./skills
+      - run: curl -fsSL https://antigravity.google/cli/install.sh | bash
+      - run: AGY_BIN=~/.local/bin/agy node scripts/validate-agy-plugin.mjs .
 
   test:
     runs-on: ubuntu-latest

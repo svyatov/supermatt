@@ -2,8 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { manifest, verifyDiscovery, project, run } from "../scripts/lib/skill-evidence.mjs";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "supermatt-package-test-"));
@@ -18,7 +21,9 @@ function fixture(t) {
   file("references/shared.md", "Shared bytes\n");
   file(".claude-plugin/plugin.json", '{"name":"supermatt","version":"1.0.0"}');
   file(".agents/plugins/marketplace.json", '{"name":"supermatt","plugins":[{"name":"supermatt"}]}');
-  file(".cursor-plugin/plugin.json", '{"name":"supermatt"}');
+  file(".cursor-plugin/plugin.json", '{"name":"supermatt","logo":"assets/icon.png"}');
+  file(".antigravity-plugin/plugin.json", '{"name":"supermatt","version":"1.0.0","logo":"assets/icon.png"}');
+  file("assets/icon.png", "png-bytes");
   return { root, file };
 }
 
@@ -30,7 +35,7 @@ function discovered(root) {
 test("discovery checks exact inventory, invocation policy and all resource bytes", t => {
   const { root, file } = fixture(t);
   const expected = manifest(root);
-  assert.deepEqual(expected.packages, { claude: "supermatt", codex: "supermatt", cursor: "supermatt" });
+  assert.deepEqual(expected.packages, { claude: "supermatt", codex: "supermatt", cursor: "supermatt", antigravity: "supermatt" });
   assert.equal(verifyDiscovery(discovered(root), expected, root).skills, 1);
   const missing = discovered(root); missing.data[0].skills = [];
   assert.throws(() => verifyDiscovery(missing, expected, root), /inventory/);
@@ -54,6 +59,13 @@ test("packaging rejects metadata drift and escaping resources", t => {
   rmSync(join(root, "skills/example/outside"));
   file(".cursor-plugin/plugin.json", '{"name":"supermatt","version":"1.0.0"}');
   assert.throws(() => manifest(root), /must use the Claude manifest version/);
+  file(".cursor-plugin/plugin.json", '{"name":"supermatt","logo":"assets/icon.png"}');
+  file(".antigravity-plugin/plugin.json", '{"name":"supermatt","version":"2.0.0","logo":"assets/icon.png"}');
+  assert.throws(() => manifest(root), /Antigravity package version must match Claude/);
+  file(".antigravity-plugin/plugin.json", '{"name":"supermatt","version":"1.0.0","logo":".claude-plugin/icon.png"}');
+  assert.throws(() => manifest(root), /dot-prefixed/);
+  file(".antigravity-plugin/plugin.json", '{"name":"supermatt","version":"1.0.0","logo":"assets/missing.png"}');
+  assert.throws(() => manifest(root), /logo/);
 });
 
 test("release projection omits only dev directories and survives source removal", t => {
@@ -66,6 +78,52 @@ test("release projection omits only dev directories and survives source removal"
   assert.ok(!Object.keys(expected.files).some(p => /^(scripts|tests|\.github)\//.test(p)));
   rmSync(root, { recursive: true });
   assert.equal(verifyDiscovery(discovered(destination), expected, destination).skills, 1);
+});
+
+test("packaging enforces the 24,000-byte SKILL.md body limit only when packaging is enabled", t => {
+  const { root, file } = fixture(t);
+  const header = "---\nname: example\ndisable-model-invocation: true\n---\n";
+  file("skills/example/SKILL.md", header + "a".repeat(24000));
+  assert.equal(manifest(root).skills.length, 1);
+  file("skills/example/SKILL.md", header + "a".repeat(23999) + "\u00e9");
+  assert.throws(() => manifest(root), /24,000-byte/);
+  assert.equal(manifest(root, { packaging: false }).skills.length, 1);
+});
+
+test("live repository satisfies all packaging manifests and the 24,000-byte skill body cap", () => {
+  const expected = manifest(REPO_ROOT);
+  assert.deepEqual(expected.packages, { claude: "supermatt", codex: "supermatt", cursor: "supermatt", antigravity: "supermatt" });
+  assert.ok(expected.skills.length >= 42);
+});
+
+test("validate-agy-plugin allows only the known root AGENTS.md multi-tool warning and fails closed on all other findings", async t => {
+  const scratch = mkdtempSync(join(tmpdir(), "supermatt-agy-validate-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const stub = join(scratch, "agy-stub.mjs");
+  const script = join(REPO_ROOT, "scripts/validate-agy-plugin.mjs");
+  const makeStub = (code, payload) => {
+    writeFileSync(stub, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(payload)});\nprocess.exit(${code});\n`, { mode: 0o755 });
+  };
+  makeStub(0, JSON.stringify({
+    findings: [{ severity: "warning", file: "AGENTS.md", message: "never loaded: plugins load rules only from rules/. Move it to rules/AGENTS.md" }],
+  }));
+  await run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } });
+
+  makeStub(0, JSON.stringify({
+    findings: [
+      { severity: "warning", file: "AGENTS.md", message: "never loaded: plugins load rules only from rules/. Move it to rules/AGENTS.md" },
+      { severity: "warning", file: "skills/code-review/SKILL.md", message: "the body is 24481 bytes; only the first 24000 are loaded" },
+    ],
+  }));
+  await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /24481 bytes/);
+
+  makeStub(1, JSON.stringify({
+    findings: [{ severity: "error", file: "AGENTS.md", message: "never loaded: plugins load rules only from rules/. Move it to rules/AGENTS.md" }],
+  }));
+  await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /error/);
+
+  makeStub(0, "not-json");
+  await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /JSON/);
 });
 
 test("process failures and timeouts cannot pass", async () => {

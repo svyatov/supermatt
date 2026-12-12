@@ -844,3 +844,272 @@ for (const required of ["main", "active child", "previously excluded child"]) {
     assert.ok(result.stderr.includes(required === "main" ? realpathSync(main) : realpathSync(child)));
   });
 }
+
+test("Antigravity normalizes user, planner, and error steps and reports missing workspace metadata", (t) => {
+  const home = workspace(t);
+  const appData = join(home, "agy-data");
+  const main = join(appData, "brain", "conv-main", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(main), { recursive: true });
+  writeFileSync(main, [
+    { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Agy user marker" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", tool_calls: [{ name: "run_command" }] },
+    { step_index: 2, source: "MODEL", type: "GENERIC", status: "ERROR", error: "Agy tool error marker" },
+    { step_index: 3, source: "MODEL", type: "GENERIC", status: "ERROR", content: "Agy content error marker" },
+    { step_index: 4, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Agy assistant marker" },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+
+  const result = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-main"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.host, "agy");
+  assert.equal(output.sessions.length, 1);
+  assert.equal(output.sessions[0].path, realpathSync(main));
+  assert.deepEqual(output.sessions[0].records, [
+    { line: 1, kind: "user", text: "Agy user marker" },
+    { line: 3, kind: "tool-error", text: "Agy tool error marker" },
+    { line: 4, kind: "tool-error", text: "Agy content error marker" },
+    { line: 5, kind: "assistant", text: "Agy assistant marker" },
+  ]);
+  assert.equal(output.gaps.length, 1);
+  assert.match(output.gaps[0], /workspaceUris/);
+});
+
+test("Antigravity resolves truncated_fields from transcript_full.jsonl and reports a gap when full log is unavailable or malformed", (t) => {
+  const home = workspace(t);
+  const appData = join(home, "agy-data");
+  const logsDir = join(appData, "brain", "conv-trunc", ".system_generated", "logs");
+  mkdirSync(logsDir, { recursive: true });
+  const main = join(logsDir, "transcript.jsonl");
+  const full = join(logsDir, "transcript_full.jsonl");
+  writeFileSync(main, [
+    { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Run check" },
+    { step_index: 1, source: "MODEL", type: "GENERIC", status: "ERROR", content: "short...", truncated_fields: ["content"] },
+    { step_index: 2, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "cut...", truncated_fields: ["content"] },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  writeFileSync(full, [
+    { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Run check" },
+    { step_index: 1, source: "MODEL", type: "GENERIC", status: "ERROR", content: "Full untruncated error output" },
+    { step_index: 2, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Full untruncated assistant reply" },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+
+  const resolved = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-trunc"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(resolved.status, 0, resolved.stderr);
+  const resolvedOut = JSON.parse(resolved.stdout);
+  assert.deepEqual(resolvedOut.sessions[0].records, [
+    { line: 1, kind: "user", text: "Run check" },
+    { line: 2, kind: "tool-error", text: "Full untruncated error output" },
+    { line: 3, kind: "assistant", text: "Full untruncated assistant reply" },
+  ]);
+
+  // Malformed transcript_full.jsonl reports a gap and keeps truncated records.
+  writeFileSync(full, "{malformed\n");
+  const malformed = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-trunc"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(malformed.status, 0, malformed.stderr);
+  const malformedOut = JSON.parse(malformed.stdout);
+  assert.ok(texts(malformedOut).includes("short..."));
+  assert.ok(malformedOut.gaps.some((gap) => /transcript_full\.jsonl/.test(gap)));
+
+  // Missing transcript_full.jsonl reports a gap and keeps truncated records.
+  rmSync(full);
+  const missing = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-trunc"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(missing.status, 0, missing.stderr);
+  const missingOut = JSON.parse(missing.stdout);
+  assert.ok(missingOut.gaps.some((gap) => /transcript_full\.jsonl/.test(gap)));
+});
+
+test("Antigravity recursively traverses subagent transcripts and verifies workspaceUris", (t) => {
+  const home = workspace(t);
+  const appData = join(home, "agy-data");
+  const brain = join(appData, "brain");
+  const writeTranscript = (id, entries) => {
+    const file = join(brain, id, ".system_generated", "logs", "transcript.jsonl");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+    return file;
+  };
+  const writeSubagentMeta = (parentId, name, payload) => {
+    const file = join(brain, parentId, ".system_generated", "subagents", `${name}.json`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(payload));
+    return file;
+  };
+
+  const main = writeTranscript("conv-root", [
+    { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Root prompt" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Root answer" },
+  ]);
+  const child = writeTranscript("conv-child", [
+    { step_index: 0, source: "SYSTEM", type: "SYSTEM_MESSAGE", status: "DONE", content: "Subagent brief" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Child answer" },
+  ]);
+  const grandchild = writeTranscript("conv-grandchild", [
+    { step_index: 0, source: "MODEL", type: "GENERIC", status: "ERROR", error: "Grandchild error" },
+  ]);
+  writeSubagentMeta("conv-root", "sub-1", {
+    conversationId: "conv-child",
+    workspaceUris: ["file:///workspace/project/packages/api"],
+  });
+  writeSubagentMeta("conv-child", "sub-2", {
+    conversationId: "conv-grandchild",
+    workspaceUris: ["file:///workspace/project/.worktrees/wt1"],
+  });
+  // Cycle back to root must not infinite-loop.
+  writeSubagentMeta("conv-grandchild", "sub-cycle", {
+    conversationId: "conv-root",
+    workspaceUris: ["file:///workspace/project"],
+  });
+
+  const result = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-root"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.deepEqual(output.sessions.map(({ path }) => path), [
+    realpathSync(main),
+    realpathSync(child),
+    realpathSync(grandchild),
+  ]);
+  assert.deepEqual(texts(output), ["Root prompt", "Root answer", "Child answer", "Grandchild error"]);
+  assert.deepEqual(output.gaps, []);
+
+  // Workspace mismatch fails closed.
+  const mismatch = run(["--host", "agy", "--cwd", "/workspace/other", "--session", "conv-root"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(mismatch.status, 0);
+  assert.equal(mismatch.stdout, "");
+  assert.match(mismatch.stderr, /mismatched agy transcript workspace/);
+});
+
+test("Antigravity rejects escaping child transcripts and malformed subagent metadata", (t) => {
+  const home = workspace(t);
+  const appData = join(home, "agy-data");
+  const brain = join(appData, "brain");
+  const main = join(brain, "conv-root", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(main), { recursive: true });
+  writeFileSync(main, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Root" }) + "\n");
+
+  const outside = join(home, "outside.jsonl");
+  writeFileSync(outside, JSON.stringify({ step_index: 0, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Secret" }) + "\n");
+  const childLog = join(brain, "conv-escape", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(childLog), { recursive: true });
+  symlinkSync(outside, childLog);
+
+  const meta = join(brain, "conv-root", ".system_generated", "subagents", "sub-1.json");
+  mkdirSync(dirname(meta), { recursive: true });
+  writeFileSync(meta, JSON.stringify({ conversationId: "conv-escape", workspaceUris: ["file:///workspace/project"] }));
+
+  const escaped = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-root"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(escaped.status, 0);
+  assert.equal(escaped.stdout, "");
+  assert.match(escaped.stderr, /outside the verified agy brain root/);
+
+  // Contained symlink inside brain root is accepted.
+  const contained = join(brain, "conv-escape", ".system_generated", "logs", "stored.jsonl");
+  writeFileSync(contained, JSON.stringify({ step_index: 0, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Contained child" }) + "\n");
+  rmSync(childLog);
+  symlinkSync(contained, childLog);
+  const ok = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-root"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(texts(JSON.parse(ok.stdout)).includes("Contained child"));
+
+  // Malformed subagent JSON fails closed.
+  writeFileSync(meta, "{not json");
+  const badMeta = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-root"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(badMeta.status, 0);
+  assert.equal(badMeta.stdout, "");
+  assert.match(badMeta.stderr, /malformed agy subagent metadata/);
+});
+
+test("Antigravity refuses mtime guessing, honors AGY_CONVERSATION_ID and default brain roots, and fails closed on bad paths or JSONL", (t) => {
+  const home = workspace(t);
+  const cliRoot = join(home, ".gemini", "antigravity-cli", "brain");
+  const legacyRoot = join(home, ".gemini", "antigravity", "brain");
+  const first = join(cliRoot, "conv-one", ".system_generated", "logs", "transcript.jsonl");
+  const second = join(legacyRoot, "conv-two", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(first), { recursive: true });
+  mkdirSync(dirname(second), { recursive: true });
+  writeFileSync(first, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "First conv" }) + "\n");
+  writeFileSync(second, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Second conv" }) + "\n");
+
+  // Omitted --session and AGY_CONVERSATION_ID refuses to guess by mtime.
+  const noId = run(["--host", "agy", "--cwd", "/workspace/project"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: "",
+    AGY_CONVERSATION_ID: "",
+  });
+  assert.equal(noId.status, 0, noId.stderr);
+  const noIdOut = JSON.parse(noId.stdout);
+  assert.deepEqual(noIdOut.sessions, []);
+  assert.match(noIdOut.gaps[0], /current agy session identity is unavailable/);
+
+  // AGY_CONVERSATION_ID resolves from default ~/.gemini/antigravity-cli/brain.
+  const fromEnv = run(["--host", "agy", "--cwd", "/workspace/project"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: "",
+    AGY_CONVERSATION_ID: "conv-one",
+  });
+  assert.equal(fromEnv.status, 0, fromEnv.stderr);
+  assert.deepEqual(texts(JSON.parse(fromEnv.stdout)), ["First conv"]);
+
+  // Default fallback root ~/.gemini/antigravity/brain resolves conv-two.
+  const fromLegacy = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-two"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: "",
+    AGY_CONVERSATION_ID: "",
+  });
+  assert.equal(fromLegacy.status, 0, fromLegacy.stderr);
+  assert.deepEqual(texts(JSON.parse(fromLegacy.stdout)), ["Second conv"]);
+
+  // Explicit conversation directory path and explicit .jsonl path both work.
+  const byDir = run(["--host", "agy", "--cwd", "/workspace/project", "--session", join(cliRoot, "conv-one")], { HOME: home });
+  assert.equal(byDir.status, 0, byDir.stderr);
+  assert.deepEqual(texts(JSON.parse(byDir.stdout)), ["First conv"]);
+
+  // Traversal IDs (including in-root normalized traversal) fail closed.
+  for (const badId of ["../outside", "conv-one/../conv-one"]) {
+    const traversal = run(["--host", "agy", "--cwd", "/workspace/project", "--session", badId], { HOME: home, AGY_APP_DATA_DIR: "" });
+    assert.notEqual(traversal.status, 0);
+    assert.match(traversal.stderr, /cannot identify requested agy session/);
+  }
+
+  // Escaping symlink for main transcript ID lookup fails closed.
+  const outside = join(home, "outside.jsonl");
+  writeFileSync(outside, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Outside" }) + "\n");
+  const escapedMain = join(cliRoot, "conv-bad-link", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(escapedMain), { recursive: true });
+  symlinkSync(outside, escapedMain);
+  const badLink = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-bad-link"], { HOME: home, AGY_APP_DATA_DIR: "" });
+  assert.notEqual(badLink.status, 0);
+  assert.match(badLink.stderr, /cannot identify requested agy session/);
+
+  // Malformed JSONL fails closed.
+  writeFileSync(first, "{not json}\n");
+  const badJsonl = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-one"], { HOME: home, AGY_APP_DATA_DIR: "" });
+  assert.notEqual(badJsonl.status, 0);
+  assert.match(badJsonl.stderr, /malformed JSONL/);
+});

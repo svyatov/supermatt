@@ -12,7 +12,7 @@ Scaffold the per-repo configuration that the engineering skills assume:
 - **Issue tracker**: choose one source for issues and specs. Built-in options are GitHub, GitLab, Linear MCP, and local markdown.
 - **Triage labels**: the strings used for the seven canonical triage roles (two category, five state)
 - **Domain docs**: where `GLOSSARY.md` and ADRs live, and the consumer rules for reading them
-- **External peers**: whether `code-review` and `jury` stay on the current host or call a configured Claude, Codex, Cursor Agent, or OMP CLI
+- **External peers**: whether `code-review` and `jury` stay on the current host or call a configured Claude, Codex, Cursor Agent, OMP, or Antigravity (`agy`) CLI
 
 This is a prompt-driven skill, not a deterministic script. Explore, present what you found, confirm with the user, then write.
 
@@ -28,7 +28,7 @@ Look at the current repo to understand its starting state. Read whatever exists;
 - `docs/agents/`: does this skill's prior output already exist, including `cross-model.json`?
 - `.scratch/`: a sign that a local-markdown issue tracker convention is already in use
 - Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. These are present only in a genuinely large multi-package repo; their absence means single-context, which is almost every repo.
-- Installed peer commands: `claude`, `codex`, `agent`, and `omp`. Check only whether each command exists. Do not make a paid authentication or quota probe.
+- Installed peer commands: `claude`, `codex`, `agent`, `omp`, and `agy`. Check only whether each command exists (for example `command -v agy`). Do not make a paid authentication or quota probe.
 
 ### 2. Present findings and ask
 
@@ -79,11 +79,11 @@ For paths still unresolved, single-context defaults to `GLOSSARY.md` at the repo
 
 - **`auto`**: select only the hardened Claude or Codex adapter from authoritative host-family metadata. Ask for optional Claude and Codex models and effort values.
 - **`host-only`**: start no supported external peer subprocess. Keep the seed profile values and ask no unused profile questions.
-- **`claude`**, **`codex`**, **`cursor`**, or **`omp`**: force exactly that adapter. Ask only for that profile's supported values.
+- **`claude`**, **`codex`**, **`cursor`**, **`omp`**, or **`agy`**: force exactly that adapter. Ask only for that profile's supported values.
 
-Preserve `auto` by default. Recommend `host-only` when the requested executable is missing or the user says its authentication or quota is unavailable. A `default` model answer writes `null`; otherwise record a nonempty string. Claude, Codex, and OMP effort defaults to `"high"` unless the user explicitly chooses the CLI default, which writes `null`. Cursor has no separate public effort flag. A Cursor model value is the complete installed-CLI model specification, such as `claude-opus-4-8[effort=high]`, and stays unchanged.
+Preserve `auto` by default. Recommend `host-only` when the requested executable is missing or the user says its authentication or quota is unavailable. A `default` model answer writes `null`; otherwise record a nonempty string. Claude, Codex, OMP, and Antigravity (`agy`) effort defaults to `"high"` unless the user explicitly chooses the CLI default, which writes `null`. Cursor has no separate public effort flag. A Cursor model value is the complete installed-CLI model specification, such as `claude-opus-4-8[effort=high]`, and stays unchanged.
 
-Before the user chooses Cursor, explain that Ask mode prevents agent edits but inherits local and repository rules, MCP, plugins, executable hooks, and persistent session storage. Before the user chooses OMP, explain that it receives only the prepared evidence bundle and disables repository tools, but cannot fully isolate inherited configuration or MCP and cannot inspect omitted repository evidence.
+Before the user chooses Cursor, explain that Ask mode prevents agent edits but inherits local and repository rules, MCP, plugins, executable hooks, and persistent session storage. Before the user chooses OMP, explain that it receives only the prepared evidence bundle and disables repository tools, but cannot fully isolate inherited configuration or MCP and cannot inspect omitted repository evidence. Before the user chooses Antigravity (`agy`), explain that `agy -p` in plan mode with terminal sandboxing still inherits user and workspace rules, MCP servers, plugins, executable hooks, and persists conversations locally under `~/.gemini/antigravity-cli/brain/`.
 
 ### 3. Confirm and edit
 
@@ -146,7 +146,7 @@ When a `docs/agents/` file already exists, diff it against its template. Take th
 
 On Linear reruns, preserve and revalidate the configured workspace, project, default team, GitHub repository, and per-team status choices.
 
-For `docs/agents/cross-model.json`, require the exact seed shape with every profile present. `mode` accepts only `auto`, `host-only`, `claude`, `codex`, `cursor`, or `omp`. Reject unknown or missing keys. Every `model` is either `null` or a nonempty string. Claude, Codex, and OMP `effort` is either `null` or a nonempty string. Cursor has no `effort` key. Preserve a valid existing file on reruns unless the user changes Section D answers. If the existing file is invalid, draft the seed with the user's answers instead.
+For `docs/agents/cross-model.json`, write the exact 6-key seed shape with every profile present (`mode`, `claude`, `codex`, `cursor`, `omp`, and `agy`). `mode` accepts only `auto`, `host-only`, `claude`, `codex`, `cursor`, `omp`, or `agy`. Reject unknown or missing required keys. Every `model` is either `null` or a nonempty string. Claude, Codex, OMP, and Antigravity `effort` is either `null` or a nonempty string. Cursor has no `effort` key. Preserve a valid existing file on reruns (upgrading a valid legacy 5-key file by adding the default `"agy": { "model": null, "effort": "high" }` profile only when drafting an updated file) unless the user changes Section D answers. If the existing file is invalid, draft the seed with the user's answers instead.
 
 For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch using the user's answers, under the same headings as the GitHub template.
 

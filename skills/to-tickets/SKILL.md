@@ -10,7 +10,7 @@ license: MIT
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-Read `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`. If either is missing or unreadable, stop and tell the user to run `/setup-supermatt-skills` in Claude linked installs or Cursor, `/supermatt:setup-supermatt-skills` from the Claude plugin, `$setup-supermatt-skills` in Codex, or `/skill:setup-supermatt-skills` in OMP. Resume only after both required docs exist and have been read.
+Read `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`. If either is missing or unreadable, stop and tell the user to run `/setup-supermatt-skills` in Claude linked installs, Cursor, or Antigravity, `/supermatt:setup-supermatt-skills` from the Claude plugin, `$setup-supermatt-skills` in Codex, or `/skill:setup-supermatt-skills` in OMP. Resume only after both required docs exist and have been read.
 
 ## Process
 
@@ -68,7 +68,7 @@ Preserve an exact `## Parent` reference to the source spec in every child, inclu
 
 If the source was a spec carrying the canonical `ready-for-agent` role, remove that readiness using the configured label or local `Status:` field: its tickets are now the work, and the spec stays open as their parent. Leave the parent otherwise untouched.
 
-Then stop. Tell the user to run `/implement` in Claude linked installs or Cursor, `/supermatt:implement` from the Claude plugin, `$implement` in Codex, or `/skill:implement` in OMP on a **frontier** ticket (one whose blockers are all satisfied under the configured tracker's rules) in a fresh context, one ticket per session.
+Then stop. Tell the user to run `/implement` in Claude linked installs, Cursor, or Antigravity, `/supermatt:implement` from the Claude plugin, `$implement` in Codex, or `/skill:implement` in OMP on a **frontier** ticket (one whose blockers are all satisfied under the configured tracker's rules) in a fresh context, one ticket per session.
 
 <local-ticket-template>
 
