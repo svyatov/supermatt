@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".claude-plugin/icon.png" alt="SuperMatt" width="200">
+  <img src="assets/icon.png" alt="SuperMatt" width="200">
 </p>
 
 <p align="center"><strong>The best of <a href="https://github.com/mattpocock/skills">Matt Pocock's Skills</a>, <a href="https://github.com/obra/superpowers">Superpowers</a>, and <a href="https://github.com/EveryInc/compound-engineering-plugin">Compound Engineering</a>.<br>One complete, simple, supercharged SDLC system for your coding agent.</strong></p>
@@ -11,6 +11,7 @@
   <a href="#install"><img alt="Codex plugin" src="https://img.shields.io/badge/Codex-plugin-412991"></a>
   <a href="#install"><img alt="Cursor plugin" src="https://img.shields.io/badge/Cursor-plugin-5C6AC4"></a>
   <a href="#install"><img alt="OMP plugin" src="https://img.shields.io/badge/OMP-plugin-2D8C3C"></a>
+  <a href="#install"><img alt="Antigravity plugin" src="https://img.shields.io/badge/Antigravity-plugin-4285F4"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/svyatov/supermatt"></a>
 </p>
 
@@ -22,9 +23,9 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-- **Claude Code, Codex, Cursor, and OMP.** Each host loads the same canonical 41-skill tree through a package adapter or documented compatibility fallback.
-- **41 skills.** 32 for engineering and 9 for productivity, listed below.
-- **Peer review is repository-controlled.** `docs/agents/cross-model.json` can keep `code-review` and `jury` entirely on current-host readers, automatically select a hardened Claude or Codex peer, or explicitly select Claude, Codex, Cursor Agent, or OMP with supported model and effort values.
+- **Claude Code, Codex, Cursor, OMP, and Antigravity.** Each host loads the same canonical 42-skill tree through a native package adapter or documented compatibility fallback.
+- **42 skills.** 33 for engineering and 9 for productivity, listed below.
+- **Peer review is repository-controlled.** `docs/agents/cross-model.json` can keep `code-review` and `jury` entirely on current-host readers, automatically select a hardened Claude or Codex peer, or explicitly select Claude, Codex, Cursor Agent, OMP, or Antigravity (`agy`) with supported model and effort values.
 - **One flow from idea to closed issue.** Forked from [mattpocock/skills](https://github.com/mattpocock/skills) at `c55ee46`, each skill checks its own work and hands the result to the next.
 
 ## Install
@@ -58,6 +59,12 @@ omp plugin install supermatt@supermatt
 
 Run `/reload-plugins` in an existing OMP TUI after installation.
 
+In Antigravity, run:
+
+```bash
+agy plugin install https://github.com/svyatov/supermatt
+```
+
 Then invoke setup once in each repository:
 
 | Host | Command |
@@ -67,6 +74,7 @@ Then invoke setup once in each repository:
 | Codex | `$setup-supermatt-skills` |
 | Cursor | `/setup-supermatt-skills` |
 | OMP | `/skill:setup-supermatt-skills` |
+| Antigravity | `/setup-supermatt-skills` |
 
 Choose one tracker for this repository: GitHub Issues, GitLab Issues, Linear, or local Markdown files. For Linear, connect Linear MCP in your host, then select a dedicated project and a default team for new issues. Triage covers every team in the project. Setup also asks about triage labels and external reviewers, then writes:
 
@@ -78,7 +86,7 @@ docs/agents/domain.md           where GLOSSARY.md and ADRs live
 docs/agents/cross-model.json    external peer mode, model, and effort settings
 ```
 
-`host-only` prevents every supported external peer subprocess while preserving current-host readers. `auto` keeps the hardened Claude or Codex family selection. Cursor and OMP require explicit selection and runtime confirmation because their inherited configuration cannot provide the same isolation boundary. You can edit `docs/agents/cross-model.json` directly after setup.
+`host-only` prevents every supported external peer subprocess while preserving current-host readers. `auto` keeps the hardened Claude or Codex family selection. Antigravity (`agy`), Cursor, and OMP require explicit selection and runtime confirmation because their inherited configuration cannot provide the same isolation boundary. You can edit `docs/agents/cross-model.json` directly after setup.
 
 <details>
 <summary>Claude Code's bundled <code>/code-review</code></summary>
@@ -92,15 +100,22 @@ Claude Code has a bundled `/code-review` skill with the same name as this plugin
 </details>
 
 <details>
+<summary>Antigravity's built-in <code>/grill-me</code></summary>
+
+Antigravity ships a built-in `/grill-me` slash command that shadows SuperMatt's `grill-me` skill. Inside a repository, use `/grill-with-docs` instead (it runs the same interview and keeps `GLOSSARY.md` and ADRs updated). Outside a repository, ask Antigravity explicitly to load and follow SuperMatt's `grilling` skill when you want SuperMatt's interview instead of Antigravity's built-in command.
+
+</details>
+
+<details>
 <summary>Linking skills for maintainers</summary>
 
-Maintainers working on this repo can instead link every skill into `~/.claude/skills` and `~/.agents/skills` with `scripts/link-skills.sh`. Claude Code reads the first destination; Codex, Cursor, and OMP can discover the second where supported. Linked skills are not namespaced, so in Claude Code a linked `code-review` replaces the bundled `/code-review`.
+Maintainers working on this repo can instead link every skill into `~/.claude/skills` and `~/.agents/skills` with `scripts/link-skills.sh`. Claude Code reads the first destination; Codex, Cursor, OMP, and Antigravity discover the second. Linked skills are not namespaced, so in Claude Code a linked `code-review` replaces the bundled `/code-review`.
 
 </details>
 
 ## Where to start
 
-Run the setup command for your host once per repository, as above. After that, invoke `ask-supermatt` and describe your situation when you are not sure which skill fits. Claude Code plugin commands use `/supermatt:name`, linked Claude Code and Cursor commands use `/name`, Codex uses `$name`, and OMP uses `/skill:name`.
+Run the setup command for your host once per repository, as above. After that, invoke `ask-supermatt` and describe your situation when you are not sure which skill fits. Claude Code plugin commands use `/supermatt:name`, linked Claude Code, Cursor, and Antigravity commands use `/name`, Codex uses `$name`, and OMP uses `/skill:name`.
 
 Most work follows the main flow:
 
@@ -131,9 +146,9 @@ For Linear, use an issue identifier such as `ENG-123` or its issue URL. Identify
 
 `babysit-pr` accepts a PR number or full URL and an optional duration, such as `$babysit-pr 96 90m` in Codex. It needs an authenticated `gh` CLI and Bun or Node.js 18.17 or later. The default watch lasts eight hours; resuming the same PR keeps its original deadline and recovery budget. A run reports `ready`, `blocked`, `budget-exhausted`, or `closed`. See its [instructions](./skills/babysit-pr/SKILL.md) for extending a watch and handling blockers.
 
-Run `retro` before clearing the session, or provide a verified session ID or path later. It reads local Claude Code, Codex, Cursor, and OMP transcript evidence and reports gaps instead of guessing from the newest file. After a bug fix, use it to identify what would have prevented the bug; use `improve-architecture` when the finding is a missing test seam.
+Run `retro` before clearing the session, or provide a verified session ID or path later. It reads local Claude Code, Codex, Cursor, OMP, and Antigravity transcript evidence and reports gaps instead of guessing from the newest file. After a bug fix, use it to identify what would have prevented the bug; use `improve-architecture` when the finding is a missing test seam.
 
-With triaged GitHub issues, Linear issues, or local Markdown tickets, `orchestrate` runs steps 4 and 5 unattended for each issue, several issues in parallel if you ask, in worker sessions inside Herdr or Rex. In Rex, start Codex and invoke `$orchestrate` normally. Rex currently supports Codex only and needs no separate integration setup. Workers use the harness that started it: Claude Code, Codex, Cursor, or OMP. Cursor and OMP workers receive the authoritative active model ID when available, otherwise they keep the harness default. Local tracker files stay in the main checkout; code changes ship through GitHub PRs.
+With triaged GitHub issues, Linear issues, or local Markdown tickets, `orchestrate` runs steps 4 and 5 unattended for each issue, several issues in parallel if you ask, in worker sessions inside Herdr or Rex. In Rex, start Codex and invoke `$orchestrate` normally. Rex currently qualifies Codex (Antigravity Rex support is gated on live qualification per `references/harnesses.md`). Workers use the harness that started it: Claude Code, Codex, Cursor, OMP, or Antigravity. Cursor, OMP, and Antigravity workers receive the authoritative active model ID when available, otherwise they keep the harness default. Local tracker files stay in the main checkout; code changes ship through GitHub PRs.
 
 An explicit `orchestrate` invocation delegates only its [listed worker commands](./references/harnesses.md#orchestrator-dispatch) within that run. Other user-invoked skills still require a human command; existing safety and approval gates remain in force.
 
@@ -143,7 +158,7 @@ SuperMatt starts from [mattpocock/skills](https://github.com/mattpocock/skills) 
 
 ### Skills check their own work
 
-- `code-review` adds a third axis, **Adversarial**: how does the change fail in production? Its brief also runs security, public contract, migration, reliability, and concurrency checks where they apply. `docs/agents/cross-model.json` selects current-host readers only, automatic hardened Claude or Codex peers, or an explicit adapter. Cursor and OMP disclose their weaker isolation and require runtime confirmation. Findings carry P0-P3 severities and quoted evidence, and the reader that did not raise a P0, P1, or P2 finding validates it before the verdict. Upstream reviews on two axes, Standards and Spec.
+- `code-review` adds a third axis, **Adversarial**: how does the change fail in production? Its brief also runs security, public contract, migration, reliability, and concurrency checks where they apply. `docs/agents/cross-model.json` selects current-host readers only, automatic hardened Claude or Codex peers, or an explicit adapter. Antigravity (`agy`), Cursor, and OMP disclose their weaker isolation and require runtime confirmation. Findings carry P0-P3 severities and quoted evidence, and the reader that did not raise a P0, P1, or P2 finding validates it before the verdict. Upstream reviews on two axes, Standards and Spec.
 - `to-spec` checks the draft spec in a fresh subagent or session when available; otherwise it reviews in the current context and discloses the missing independent review before publishing.
 - `tdd` checks that each test goes red for the reason it names, runs affected-seam checks during cycles and the full required gate for completed work, ends with a mutation check, and flags change-detector tests.
 - `diagnosing-bugs` asks what you already tried, rules out the environment and uncommitted work, and fixes nothing until the causal chain has no gaps. Once it proves the cause, it checks other sites for the same defect and fixes confirmed instances within scope. It escalates to you after 2-3 dead hypotheses or 3 failed fixes.
@@ -160,7 +175,7 @@ Both implementation flows consult `codebase-design` for changes to data contract
 - `diagnosing-bugs` writes the regression test through `tdd` and reviews the fix with `code-review`, using the bug report as the spec.
 - Test seams agreed in `to-spec` or `triage` travel through `to-tickets` into `implement` and `tdd`, so no skill asks about them twice.
 - Each planning skill ends by pointing to the next step: `ideate` to `grill-with-docs`, `improve-architecture` to `to-spec` or `implement`, and `wayfinder` to `to-spec`, using the current host's invocation syntax.
-- `orchestrate`, new in SuperMatt, chains `triage`, `implement`, `fix-findings`, `refactor`, `ship-pr`, and a report-only `retro` across fresh Claude Code, Codex, Cursor, or OMP worker sessions, and verifies each spec with `qa` and `code-review` once its tickets close. It reports retrospective candidates without applying or shipping them.
+- `orchestrate`, new in SuperMatt, chains `triage`, `implement`, `fix-findings`, `refactor`, `ship-pr`, and a report-only `retro` across fresh Claude Code, Codex, Cursor, OMP, or Antigravity worker sessions, and verifies each spec with `qa` and `code-review` once its tickets close. It reports retrospective candidates without applying or shipping them.
 - `ship-pr` and `babysit-pr` share one CI recovery, `recover-ci`, with the same budget of two repair cycles and one transient rerun. `babysit-pr` keeps that budget, its monitoring window, and the feedback it handled across resumes.
 - `ask-supermatt` routes across all of these flows and is kept in sync with every skill change.
 
@@ -175,11 +190,11 @@ Both implementation flows consult `codebase-design` for changes to data contract
 
 - `grilling` includes the smallest option and asks at most four questions a round, within the live host question capability's limits, only ones that change what gets built. It uses native dialogs when available and chat as the fallback.
 
-### Four first-class hosts
+### Five first-class hosts
 
-- SuperMatt ships native package adapters for Claude Code, Codex, and Cursor. OMP loads the Claude plugin metadata through its documented compatibility fallback.
-- All hosts use the flat canonical `skills/` directory. Package discovery is model-independent, but instruction adherence and tool capabilities still require representative model testing.
-- Human invocation, model-side composition, and repository peer selection follow [the harness contract](./references/harnesses.md). `auto` uses only hardened Claude or Codex adapters. Cursor and OMP are explicit choices with runtime confirmation and disclosed capability gaps.
+- SuperMatt ships native package adapters for Claude Code, Codex, Cursor, and Antigravity. OMP loads the Claude plugin metadata through its documented compatibility fallback.
+- All hosts use the flat canonical `skills/` directory, and every `SKILL.md` body stays within Antigravity's 24,000-byte limit. Package discovery is model-independent, but instruction adherence and tool capabilities still require representative model testing.
+- Human invocation, model-side composition, and repository peer selection follow [the harness contract](./references/harnesses.md). `auto` uses only hardened Claude or Codex adapters. Antigravity (`agy`), Cursor, and OMP are explicit choices with runtime confirmation and disclosed capability gaps.
 
 ### Scope and names
 
@@ -222,7 +237,7 @@ The full record of changes is in [CHANGELOG.md](./CHANGELOG.md).
 | **[improve-file-structure](./skills/improve-file-structure/SKILL.md)** | Assess file organization and stop when it is healthy; otherwise design a clearer layout and a behavior-preserving migration plan for `/implement`, with TypeScript, Go, Python, and Ruby guidance. Multi-session specs retain the approved move map, linked from each affected ticket. |
 | **[refactor](./skills/refactor/SKILL.md)** | Refactor code at method, file, or project scope without changing behavior. Assesses first and stops when the code is clean, and gates edits on test coverage and a verified baseline. |
 | **[improve-tests](./skills/improve-tests/SKILL.md)** | Cut a test suite to the tests that catch real bugs and its run time to the minimum: measure first, delete or demote low-value tests, fix slow setup, and prove every cut keeps the checks that matter. |
-| **[orchestrate](./skills/orchestrate/SKILL.md)** | Work through GitHub issues, Linear issues, or local Markdown tickets unattended in parallel Claude Code, Codex, Cursor, or OMP lanes, with workers in Herdr panes or Codex workers in Rex panes, each in a git worktree. |
+| **[orchestrate](./skills/orchestrate/SKILL.md)** | Work through GitHub issues, Linear issues, or local Markdown tickets unattended in parallel Claude Code, Codex, Cursor, OMP, or Antigravity lanes, with workers in Herdr panes or Codex workers in Rex panes, each in a git worktree. |
 | **[commit](./skills/commit/SKILL.md)** | Commit all changes on the current branch, main included, after a scan for secrets. |
 | **[ship-pr](./skills/ship-pr/SKILL.md)** | Commit, push, open a pull request, repair CI within bounded attempts, then squash merge and verify post-merge workflows. |
 | **[babysit-pr](./skills/babysit-pr/SKILL.md)** | Watch a pull request until it is ready to merge: open it when the branch has none, handle review feedback before CI, recover CI within a bounded budget, keep the branch current, and stop without merging. |
@@ -232,7 +247,7 @@ The full record of changes is in [CHANGELOG.md](./CHANGELOG.md).
 | **[to-tickets](./skills/to-tickets/SKILL.md)** | Break any plan, spec, or conversation into a set of tracer-bullet tickets, each declaring its blocking edges, as text in one file per ticket locally or as native blocking links where supported, otherwise the configured textual fallback. |
 | **[implement](./skills/implement/SKILL.md)** | Build the work described by a spec, tickets, or triaged issues, driving `/tdd` at pre-agreed seams, then committing, checking it with `/qa`, and closing out with `/code-review`. |
 | **[implement-spec](./skills/implement-spec/SKILL.md)** | Build a whole spec through native parallel subagents in ticket worktrees, integrate into one branch, and verify the combined result with `/qa` and `/code-review` before shipping. |
-| **[retro](./skills/retro/SKILL.md)** | Run a retrospective on verified Claude Code, Codex, Cursor, or OMP session evidence and get ranked suggestions for the agent's environment, with explicit gaps when full history is unavailable. |
+| **[retro](./skills/retro/SKILL.md)** | Run a retrospective on verified Claude Code, Codex, Cursor, OMP, or Antigravity session evidence and get ranked suggestions for the agent's environment, with explicit gaps when full history is unavailable. |
 | **[wayfinder](./skills/wayfinder/SKILL.md)** | Plan a huge chunk of work as a shared map of decision tickets. Where the tracker lacks exclusive acquisition, one coordinator grants session-owned claims before tickets run in parallel. |
 
 ### Model-invoked

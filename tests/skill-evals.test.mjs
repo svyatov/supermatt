@@ -184,8 +184,9 @@ test("CLI adjudication rechecks mechanical failures before accepting a review", 
   assert.equal(checked.results.find(result => result.id === id).status, "fail");
 });
 
-// A repository whose first commit predates the Cursor manifest and the babysit-pr skill, as
-// main did before babysit-pr; the next commit adds the Cursor manifest, the last the skill.
+// A repository whose first commit predates the Cursor and Antigravity manifests, the 24,000-byte
+// SKILL.md body split, and the babysit-pr skill; the next commit adds both manifests and splits qa,
+// and the last adds babysit-pr.
 function history(t) {
   const repo = mkdtempSync(join(tmpdir(), "supermatt-evals-history-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
@@ -195,10 +196,19 @@ function history(t) {
     git("add", "-A"); git("commit", "-qm", "snapshot");
     return git("rev-parse", "HEAD");
   };
-  const skillFiles = name => ({ [`skills/${name}/SKILL.md`]: `---\nname: ${name}\n---\n`, [`skills/${name}/agents/openai.yaml`]: "policy:\n  allow_implicit_invocation: true\n" });
+  const skillFiles = (name, body = "") => ({ [`skills/${name}/SKILL.md`]: `---\nname: ${name}\n---\n${body}`, [`skills/${name}/agents/openai.yaml`]: "policy:\n  allow_implicit_invocation: true\n" });
   git("init", "-q", "-b", "main");
-  const beforeCursor = commit({ ".claude-plugin/plugin.json": '{"name":"supermatt"}', ".agents/plugins/marketplace.json": '{"name":"supermatt","plugins":[{"name":"supermatt"}]}', ...skillFiles("qa") });
-  const beforeSkill = commit({ ".cursor-plugin/plugin.json": '{"name":"supermatt"}' });
+  const beforeCursor = commit({
+    ".claude-plugin/plugin.json": '{"name":"supermatt","version":"1.0.0"}',
+    ".agents/plugins/marketplace.json": '{"name":"supermatt","plugins":[{"name":"supermatt"}]}',
+    ...skillFiles("qa", "x".repeat(25000)),
+  });
+  const beforeSkill = commit({
+    ".cursor-plugin/plugin.json": '{"name":"supermatt","logo":"assets/icon.png"}',
+    ".antigravity-plugin/plugin.json": '{"name":"supermatt","version":"1.0.0","logo":"assets/icon.png"}',
+    "assets/icon.png": "png-bytes",
+    ...skillFiles("qa", "short body\n"),
+  });
   const withSkill = commit(skillFiles("babysit-pr"));
   return { repo, beforeCursor, beforeSkill, withSkill };
 }
@@ -228,6 +238,19 @@ test("CLI dry run stops on a candidate that lacks the Cursor manifest, before it
   const result = dryRun(repo, beforeCursor, beforeCursor);
   assert.notEqual(result.status, 0, result.stdout);
   assert.match(result.stderr, /\.cursor-plugin\/plugin\.json/);
+});
+
+test("CLI dry run rejects an oversized SKILL.md body in the candidate while accepting it in a pre-split baseline", t => {
+  const { repo, beforeCursor, withSkill } = history(t);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).trim();
+  writeFileSync(join(repo, "skills/qa/SKILL.md"), "---\nname: qa\n---\n" + "x".repeat(24001));
+  git("add", "-A"); git("commit", "-qm", "oversized");
+  const oversized = git("rev-parse", "HEAD");
+  const rejected = dryRun(repo, beforeCursor, oversized);
+  assert.notEqual(rejected.status, 0, rejected.stdout);
+  assert.match(rejected.stderr, /24,000-byte/);
+  const accepted = dryRun(repo, oversized, withSkill);
+  assert.equal(accepted.status, 0, accepted.stderr);
 });
 
 // A full run with the stub Codex: it freezes both arms, installs and lists the baseline, then

@@ -49,6 +49,12 @@ omp --plugin-dir "$PWD" --no-session -p --model MODEL '/skill:ask-supermatt I ne
 
 Remove only the temporary profile after preserving the smoke output. Never reuse or delete the normal user profile.
 
+To try your working copy in Antigravity, link every skill into `~/.agents/skills` with `scripts/link-skills.sh` or validate the checkout directly:
+
+```
+node scripts/validate-agy-plugin.mjs .
+```
+
 ## Check your change
 
 Run these checks before you open a pull request. CI runs them too:
@@ -56,6 +62,7 @@ Run these checks before you open a pull request. CI runs them too:
 ```
 claude plugin validate --strict .
 claude plugin validate --strict ./skills
+node scripts/validate-agy-plugin.mjs .
 sh tests/link-skills.test.sh
 sh tests/mutate.test.sh
 sh tests/release.test.sh
@@ -63,11 +70,13 @@ sh tests/directory-branch.test.sh
 bun test tests/
 ```
 
-`bun test tests/` runs the JavaScript tests, including PR discovery and monitoring state, recovery budgets, review snapshots, orchestration, scratch dependencies, QA scratch sources, plugin discovery, and evaluation controls. CI runs them with Node's built-in test runner. `tests/link-skills.test.sh` tests `scripts/link-skills.sh` and syntax-checks the shell templates in `skills/`. `tests/mutate.test.sh` tests the `tdd` skill's mutation runner. `tests/release.test.sh` and `tests/directory-branch.test.sh` test the maintainer's `scripts/release.sh` and `scripts/directory-branch.sh`.
+`node scripts/validate-agy-plugin.mjs .` runs `agy plugin validate --json .` and fails on every error or warning except the documented multi-tool repository warning for root `AGENTS.md` (which provides repository contributor instructions rather than plugin rules).
+
+`bun test tests/` runs the JavaScript tests, including PR discovery and monitoring state, recovery budgets, review snapshots, orchestration, scratch dependencies, QA scratch sources, plugin discovery (including manifest version parity and the 24,000-byte `SKILL.md` body cap), session evidence, and evaluation controls. CI runs them with Node's built-in test runner. `tests/link-skills.test.sh` tests `scripts/link-skills.sh` and syntax-checks the shell templates in `skills/`. `tests/mutate.test.sh` tests the `tdd` skill's mutation runner. `tests/release.test.sh` and `tests/directory-branch.test.sh` test the maintainer's `scripts/release.sh` and `scripts/directory-branch.sh`.
 
 ### Codex-only discovery and behavioral evaluation
 
-`scripts/test-plugin-discovery.mjs` and `scripts/evaluate-skills.mjs` are Codex runtime checks. They do not verify Claude Code, Cursor, or OMP execution. These opt-in checks use the installed Codex CLI and Git; behavioral evaluation also requires Node for fixture execution. Bun is the preferred driver. They never install or upgrade a tool, modify your installed plugins, or publish a report. Unavailable host coverage must be recorded as unobserved.
+`scripts/test-plugin-discovery.mjs` and `scripts/evaluate-skills.mjs` are Codex runtime checks. They do not verify Claude Code, Cursor, OMP, or Antigravity execution. These opt-in checks use the installed Codex CLI and Git; behavioral evaluation also requires Node for fixture execution. Bun is the preferred driver. They never install or upgrade a tool, modify your installed plugins, or publish a report. Unavailable host coverage must be recorded as unobserved.
 
 ```sh
 bun scripts/test-plugin-discovery.mjs
@@ -109,7 +118,7 @@ Pull requests are squash merged.
 
 ## Releases
 
-Ordinary changes keep the plugin version unchanged and their changelog entries under Unreleased. Only an explicit maintainer release request starts a release. Follow the version and changelog rules in [AGENTS.md](./AGENTS.md): the Claude manifest holds the only version, and new skills or features require a minor bump.
+Ordinary changes keep the plugin version unchanged and their changelog entries under Unreleased. Only an explicit maintainer release request starts a release. Follow the version and changelog rules in [AGENTS.md](./AGENTS.md): bump `version` identically in both `.claude-plugin/plugin.json` and `.antigravity-plugin/plugin.json`, and new skills or features require a minor bump.
 
 After the release PR passes its checks and merges, the maintainer runs `sh scripts/release.sh` on a clean, up-to-date `main`. It creates and pushes the signed tag, publishes the GitHub Release from that version's changelog section, and updates the `directory` branch used by the plugin directory. `sh scripts/release.sh -n` previews the tag and notes after the release PR merges. The release projection omits the root `scripts/`, `tests/`, and `.github/` directories; bundled helpers inside `skills/` remain available. Do not edit `directory` by hand.
 

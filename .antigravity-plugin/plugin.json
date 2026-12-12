@@ -1,0 +1,14 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "supermatt",
+  "displayName": "SuperMatt",
+  "version": "0.25.2",
+  "description": "The best of Matt Pocock's Skills, Superpowers, and Compound Engineering. One complete, simple, supercharged SDLC system for your coding agent.",
+  "author": {
+    "name": "Leonid Svyatov and Matt Pocock"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/svyatov/supermatt",
+  "repository": "https://github.com/svyatov/supermatt",
+  "logo": "assets/icon.png"
+}

@@ -9,7 +9,7 @@ Two choices trade the two loads. The host-specific syntax, model-side loader, an
 - A **model-invoked** skill keeps a model-facing `description` with the trigger branches, so a model or another skill can discover it. Omit `disable-model-invocation` and the `policy` block in `agents/openai.yaml`.
 - A **user-invoked** skill keeps a one-line human-facing `description` without trigger lists. Set `disable-model-invocation: true` and `policy.allow_implicit_invocation: false`.
 
-Claude Code, Codex, and Cursor enforce explicit-only metadata. OMP uses it for catalog hiding, not model authorization. Design explicit-only skills for deliberate human entry, but never put a security boundary behind hidden status.
+Claude Code, Codex, and Cursor enforce explicit-only metadata. Antigravity and OMP use it for catalog hiding, not model authorization. Design explicit-only skills for deliberate human entry, but never put a security boundary behind hidden status. Keep every `SKILL.md` body at or under 24,000 UTF-8 bytes so Antigravity loads it in full without truncation; extract long reference tables or secondary procedures into sibling Markdown files inside the same skill directory.
 
 Pick model invocation only when the agent must reach the skill by itself or another skill depends on it. The bounded [orchestrator dispatch exception](../../references/harnesses.md#orchestrator-dispatch) uses explicit worker commands and does not change their invocation policies. Shared reference needed by two user-invoked skills belongs in a plain file inside the plugin root.
 

@@ -12,6 +12,10 @@ die() { echo "release.sh: $*" >&2; exit 1; }
 
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' .claude-plugin/plugin.json)
+[ -n "$version" ] || die ".claude-plugin/plugin.json has no version"
+[ -f .antigravity-plugin/plugin.json ] || die ".antigravity-plugin/plugin.json is missing"
+agy_version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' .antigravity-plugin/plugin.json)
+[ "$agy_version" = "$version" ] || die ".antigravity-plugin/plugin.json version ($agy_version) does not match .claude-plugin/plugin.json ($version)"
 tag="v$version"
 
 [ -z "$(git status --porcelain)" ] || die "the working tree has changes"

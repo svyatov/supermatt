@@ -10,13 +10,13 @@ Implement the supplied spec and its tickets on one **integration branch**, ready
 
 ## 1. Pin the spec and task graph
 
-Read `docs/agents/issue-tracker.md`, then use its operations to read the spec, every child ticket, and their blocking relationships. If the tracker instructions are missing, tell the user to run `/setup-supermatt-skills` in Claude linked installs or Cursor, `/supermatt:setup-supermatt-skills` from the Claude plugin, `$setup-supermatt-skills` in Codex, or `/skill:setup-supermatt-skills` in OMP, then stop.
+Read `docs/agents/issue-tracker.md`, then use its operations to read the spec, every child ticket, and their blocking relationships. If the tracker instructions are missing, tell the user to run `/setup-supermatt-skills` in Claude linked installs, Cursor, or Antigravity, `/supermatt:setup-supermatt-skills` from the Claude plugin, `$setup-supermatt-skills` in Codex, or `/skill:setup-supermatt-skills` in OMP, then stop.
 
 Use the child implementation tickets as the nodes of the graph. Include every state: if the tracker's child query filters to open issues, repeat the lookup across all states, including native and body-linked children. An incomplete lookup blocks graph construction. When the tracker confirms there are no implementation tickets:
 
 - If the issue carries a configured triage state that rules out agent work, such as `ready-for-human` or `wontfix`, report the conflict and stop for a maintainer decision.
 - If the spec is a tracker issue that fits one session and has either acceptance criteria or the configured `ready-for-agent` role, use that issue as the sole ticket. Keep its tracker reference and blocking relationships.
-- For any other spec without tickets, tell the user to run `/to-tickets` in Claude linked installs or Cursor, `/supermatt:to-tickets` from the Claude plugin, `$to-tickets` in Codex, or `/skill:to-tickets` in OMP, then stop.
+- For any other spec without tickets, tell the user to run `/to-tickets` in Claude linked installs, Cursor, or Antigravity, `/supermatt:to-tickets` from the Claude plugin, `$to-tickets` in Codex, or `/skill:to-tickets` in OMP, then stop.
 
 Build a **task graph** with ticket states `pending`, `running`, `integrated`, and `blocked`. Keep it with the worker assignments, branch names, commit SHAs, and evidence paths in an OS temporary directory outside the repository. A closed ticket counts as integrated only after verifying its implementation is in the integration branch. Surface contradictory criteria before implementation. For Linear, read explicit blockers outside the spec, including cross-project links, without changing them. A verified `completed` workflow type satisfies an external dependency, including work delivered outside this repository. A canceled in-spec ticket blocks the run. For other trackers an open blocker outside this spec stays blocked until its work is merged into the default branch. A dependency cycle needs a user decision.
 
@@ -57,10 +57,10 @@ Ready means the entire spec is integrated, required checks pass, QA has no fails
 
 ## 5. Hand off and clean up
 
-Leave the integration branch, its worktree, and any PR available for shipping. Keep the spec and ticket issues open. Hand shipping the explicit references the PR resolves, including the spec only if every acceptance criterion is met. For Linear, shipping verifies completion after post-merge checks. When ready, tell the user to run `/ship-pr` in Claude linked installs or Cursor, `/supermatt:ship-pr` from the Claude plugin, `$ship-pr` in Codex, or `/skill:ship-pr` in OMP. This skill does not invoke that user-only skill or merge the PR.
+Leave the integration branch, its worktree, and any PR available for shipping. Keep the spec and ticket issues open. Hand shipping the explicit references the PR resolves, including the spec only if every acceptance criterion is met. For Linear, shipping verifies completion after post-merge checks. When ready, tell the user to run `/ship-pr` in Claude linked installs, Cursor, or Antigravity, `/supermatt:ship-pr` from the Claude plugin, `$ship-pr` in Codex, or `/skill:ship-pr` in OMP. This skill does not invoke that user-only skill or merge the PR.
 
 Before removing a worker worktree, retain its reports and session references, confirm the worker and its subagents have exited, verify a clean tree, and verify all its commits are reachable from the integration branch. Remove only worktrees created by this run that meet those conditions. Retain dirty, unmerged, or failed worktrees and name them in the handoff; never force removal. Apply the same lifecycle rule when a run stops early.
 
-Report the integration branch and commit, PR URL if any, integrated and blocked tickets, QA and review verdicts, retained evidence, and worktrees that remain. Before the user clears the session, recommend `/retro` in Claude linked installs or Cursor, `/supermatt:retro` from the Claude plugin, `$retro` in Codex, or `/skill:retro` in OMP, or pass the session logs for a later retrospective.
+Report the integration branch and commit, PR URL if any, integrated and blocked tickets, QA and review verdicts, retained evidence, and worktrees that remain. Before the user clears the session, recommend `/retro` in Claude linked installs, Cursor, or Antigravity, `/supermatt:retro` from the Claude plugin, `$retro` in Codex, or `/skill:retro` in OMP, or pass the session logs for a later retrospective.
 
 Adapted from Matt Pocock's [implement-spec at v1.3.1](https://github.com/mattpocock/skills/blob/v1.3.1/skills/engineering/implement-spec/SKILL.md).

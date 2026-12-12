@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 export const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
@@ -22,21 +22,41 @@ export function files(root, prefix = "") {
 // Each file's digest, by path.
 const inventory = (root, entries = files(root)) => Object.fromEntries(entries.map(path => [path, digest(readFileSync(join(root, path)))]));
 
+function verifyLogo(root, label, logo) {
+  assert.ok(typeof logo === "string" && logo.length > 0, `${label} package logo must be a non-empty path`);
+  assert.ok(!isAbsolute(logo) && !/(^|\/)\./.test(logo), `${label} package logo must be a relative non-dot-prefixed path`);
+  assert.ok(existsSync(join(root, logo)), `${label} package logo path does not exist: ${logo}`);
+}
+
 export function verifyPackages(root) {
   const claude = JSON.parse(readFileSync(join(root, ".claude-plugin/plugin.json"), "utf8"));
   const codex = JSON.parse(readFileSync(join(root, ".agents/plugins/marketplace.json"), "utf8"));
   const cursor = JSON.parse(readFileSync(join(root, ".cursor-plugin/plugin.json"), "utf8"));
+  const antigravity = JSON.parse(readFileSync(join(root, ".antigravity-plugin/plugin.json"), "utf8"));
   assert.equal(claude.name, "supermatt", "Claude package name mismatch");
+  assert.ok(typeof claude.version === "string" && claude.version.length > 0, "Claude package version missing");
   assert.equal(codex.name, "supermatt", "Codex marketplace name mismatch");
   assert.deepEqual(codex.plugins.map(plugin => plugin.name), ["supermatt"], "Codex plugin name mismatch");
   assert.equal(cursor.name, "supermatt", "Cursor package name mismatch");
   assert.ok(!("version" in cursor), "Cursor package must use the Claude manifest version");
   assert.ok(!("skills" in cursor), "Cursor package must discover the root skills/ directory");
-  return { claude: claude.name, codex: codex.name, cursor: cursor.name };
+  if ("logo" in cursor) verifyLogo(root, "Cursor", cursor.logo);
+  assert.equal(antigravity.name, "supermatt", "Antigravity package name mismatch");
+  assert.equal(antigravity.version, claude.version, "Antigravity package version must match Claude manifest version");
+  verifyLogo(root, "Antigravity", antigravity.logo);
+  return { claude: claude.name, codex: codex.name, cursor: cursor.name, antigravity: antigravity.name };
 }
 
-// `packaging: false` skips the package manifest checks, for a snapshot that is only measured
-// and never shipped: an older baseline can predate a manifest the current release requires.
+export const MAX_SKILL_BODY_BYTES = 24000;
+
+function skillBodyBytes(raw) {
+  const frontmatter = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  const content = frontmatter ? raw.slice(frontmatter[0].length) : raw;
+  return Buffer.byteLength(content, "utf8");
+}
+
+// `packaging: false` skips the package manifest and skill body size checks, for a snapshot that is
+// only measured and never shipped: an older baseline can predate a manifest or body cap the current release requires.
 export function manifest(root, { packaging = true } = {}) {
   const packages = packaging ? verifyPackages(root) : null;
   const entries = files(root);
@@ -44,6 +64,10 @@ export function manifest(root, { packaging = true } = {}) {
     const body = readFileSync(join(root, path), "utf8");
     const name = path.split("/")[1];
     assert.match(body, new RegExp(`^name: ${name}$`, "m"), `Skill name mismatch: ${path}`);
+    if (packaging) {
+      const bytes = skillBodyBytes(body);
+      assert.ok(bytes <= MAX_SKILL_BODY_BYTES, `Skill body exceeds 24,000-byte limit: ${path} (${bytes} bytes)`);
+    }
     const implicit = !/^disable-model-invocation: true$/m.test(body);
     const metadata = readFileSync(join(root, dirname(path), "agents/openai.yaml"), "utf8");
     const policy = metadata.match(/^\s*allow_implicit_invocation:\s*(true|false)\s*$/m);
