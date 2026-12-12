@@ -3,5 +3,6 @@
   "claude": { "model": null, "effort": "high" },
   "codex": { "model": null, "effort": "high" },
   "cursor": { "model": null },
-  "omp": { "model": null, "effort": "high" }
+  "omp": { "model": null, "effort": "high" },
+  "agy": { "model": null, "effort": "high" }
 }

@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Antigravity (`agy`) first-class plugin packaging: adds `.antigravity-plugin/plugin.json` matching `.claude-plugin/plugin.json`'s `version`, migrates the plugin icon from `.claude-plugin/icon.png` to `assets/icon.png`, enforces the 24,000-byte `SKILL.md` body cap and manifest version parity in packaging checks and `scripts/release.sh`, and validates the checkout with `scripts/validate-agy-plugin.mjs` in CI and `lefthook.yml`.
+- `retro`: adds `--host agy` session-evidence extraction reading `transcript.jsonl`, resolving `truncated_fields` from sibling `transcript_full.jsonl` by `step_index`, recursively reading `.system_generated/subagents/*.json` child transcripts inside the verified brain root, enforcing `workspaceUris` verification against `--cwd` (or reporting an explicit workspace-verification gap when single-agent transcripts lack workspace metadata), and refusing mtime guessing across shared `brain/` directories.
+
+### Changed
+
+- `code-review`: extracts external peer adapter recipes, bundle construction, and integrity snapshot procedures into `PEERS.md` so `SKILL.md` stays within Antigravity's 24,000-byte body cap; adds explicit-only `agy` external peer support (`agy -p --mode plan --sandbox --disable-slash-commands --output-format text`) with mandatory pre-launch confirmation and isolation disclosures, backward-compatible legacy 5-key `docs/agents/cross-model.json` resolution, and authoritative `google`/`vertex` vs `Unknown` host-family resolution; lists Antigravity `/<name>` invocation syntax.
+- `orchestrate`: extracts Herdr setup steps 1 through 4, lane lifecycle, operator controls, stop conditions, and rules into `OPERATIONS.md` so `SKILL.md` stays within Antigravity's 24,000-byte body cap; adds `agy` worker orchestration in Herdr (gating on `herdr agent start --help` and enabled integration, `/<name>` notation, `ACTIVE_MODEL` inheritance, phase-specific `--effort` with single retry fallback, and deferred review in `/implement`) and extends `REX.md` and `ANSWER.md` for `agy` workers (merge-gated on live Rex qualification per `references/harnesses.md`).
+- `jury`: adds explicit-only `agy` external peer seat support with pre-launch confirmation, read-only plan/sandbox flags, forbidden-flag guards, and Panel isolation/unverified-family disclosures.
+- `setup-supermatt-skills`: detects `agy` via `command -v agy` without paid probes, offers explicit `agy` mode with mandatory isolation disclosures and optional `model`/`effort` values, and emits the 6-key `docs/agents/cross-model.json` shape.
+- `grilling`: maps Antigravity's native `ask_question` tool alongside Claude Code, Codex, Cursor, and OMP question capabilities.
+- `ask-supermatt`: adds Antigravity `/<name>` invocation, documents Antigravity's built-in `/grill-me` command collision (guiding users to `/grill-with-docs` or SuperMatt's `grilling` skill), and updates peer-review and orchestration routing for five hosts.
+- `writing-for-agents`: documents Antigravity catalog-hiding policy and the 24,000-byte `SKILL.md` body cap in `SKILL-MECHANICS.md`.
+- `codebase-design`, `diagnosing-bugs`, `fix-findings`, `handoff`, `ideate`, `implement`, `implement-spec`, `improve-architecture`, `improve-file-structure`, `improve-tests`, `refactor`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `what-would-you-do`: list Antigravity `/<name>` invocation syntax alongside Claude Code, Codex, Cursor, and OMP.
+
 ## [0.25.2] - 2026-12-04
 
 ### Fixed

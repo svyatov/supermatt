@@ -23,6 +23,7 @@ body:
         - Codex
         - Cursor
         - OMP
+        - Antigravity
         - Other
     validations:
       required: true
@@ -30,7 +31,7 @@ body:
     id: harness-version
     attributes:
       label: Harness version
-      description: Run `claude --version`, `codex --version`, `agent --version`, or `omp --version`. Name the host here too if you chose Other.
+      description: Run `claude --version`, `codex --version`, `agent --version`, `omp --version`, or `agy --version`. Name the host here too if you chose Other.
       placeholder: 2.4.0 (Cursor)
     validations:
       required: true

@@ -17,9 +17,10 @@ git config user.name test
 git config user.email test@example.com
 git config commit.gpgsign false
 git config tag.gpgsign false
-mkdir scripts .claude-plugin
+mkdir scripts .claude-plugin .antigravity-plugin
 cp "$REPO/scripts/release.sh" scripts/
 printf '{\n  "name": "x",\n  "version": "1.2.0"\n}\n' > .claude-plugin/plugin.json
+printf '{\n  "name": "x",\n  "version": "1.2.0"\n}\n' > .antigravity-plugin/plugin.json
 printf '# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-01-02\n\n### Fixed\n\n- a fix.\n\n## [1.1.0] - 2026-01-01\n\n- old.\n' > CHANGELOG.md
 git add -A && git commit -q -m init && git push -q origin main
 
@@ -42,8 +43,18 @@ git tag v1.2.0
 sh scripts/release.sh -n >/dev/null 2>&1 && fail "accepted a version whose tag exists"
 git tag -d v1.2.0 >/dev/null
 
+sed 's/1\.2\.0/1.2.1/' .antigravity-plugin/plugin.json >| plugin.tmp && mv plugin.tmp .antigravity-plugin/plugin.json
+git commit -q -am drift && git push -q origin main
+sh scripts/release.sh -n >/dev/null 2>&1 && fail "accepted mismatched Antigravity and Claude manifest versions"
+
+rm .antigravity-plugin/plugin.json
+git commit -q -am remove-antigravity && git push -q origin main
+sh scripts/release.sh -n >/dev/null 2>&1 && fail "accepted missing Antigravity manifest"
+
+printf '{\n  "name": "x",\n  "version": "1.3.0"\n}\n' > .antigravity-plugin/plugin.json
 sed 's/1\.2\.0/1.3.0/' .claude-plugin/plugin.json >| plugin.tmp && mv plugin.tmp .claude-plugin/plugin.json
-git commit -q -am bump && git push -q origin main
+git add .antigravity-plugin/plugin.json .claude-plugin/plugin.json
+git commit -q -m bump && git push -q origin main
 sh scripts/release.sh -n >/dev/null 2>&1 && fail "accepted a version with no CHANGELOG section"
 
 echo "ok"

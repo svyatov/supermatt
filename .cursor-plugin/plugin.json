@@ -9,5 +9,5 @@
   "keywords": ["skills", "workflow", "tdd", "code-review", "planning", "debugging"],
   "homepage": "https://github.com/svyatov/supermatt",
   "repository": "https://github.com/svyatov/supermatt",
-  "logo": ".claude-plugin/icon.png"
+  "logo": "assets/icon.png"
 }
