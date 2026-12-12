@@ -1275,6 +1275,14 @@ test("Antigravity rejects absolute session directory and brain file paths that s
       });
       assert.equal(withLockedRoot.status, 0, withLockedRoot.stderr);
       assert.deepEqual(texts(JSON.parse(withLockedRoot.stdout)), ["Outside secret"]);
+
+      // Explicit conversation-shaped transcript under an unrelated AGY_APP_DATA_DIR also extracts cleanly.
+      const withLockedAndConv = run(["--host", "agy", "--cwd", "/workspace/project", "--session", extLog], {
+        HOME: home,
+        AGY_APP_DATA_DIR: lockedApp,
+      });
+      assert.equal(withLockedAndConv.status, 0, withLockedAndConv.stderr);
+      assert.deepEqual(texts(JSON.parse(withLockedAndConv.stdout)), ["External dir"]);
     } finally {
       chmodSync(lockedApp, 0o700);
     }

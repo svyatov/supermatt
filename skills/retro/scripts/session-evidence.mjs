@@ -20,18 +20,26 @@ function safeRealpath(path) {
   }
 }
 
+function resolveRoot(root) {
+  try {
+    return realpathSync(root);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    if (error?.code === "EPERM" || error?.code === "EACCES") return resolve(root);
+    throw error;
+  }
+}
+
 function anyAncestorInside(root, target) {
-  if (!existsSync(root)) return false;
-  const resolvedRoot = resolve(root);
+  const resolvedRoot = resolveRoot(root);
+  if (!resolvedRoot) return false;
   const resolvedTarget = resolve(target);
-  if (withinPath(resolvedRoot, resolvedTarget)) return true;
-  const realRoot = safeRealpath(root);
-  if (!realRoot) return false;
+  if (withinPath(resolve(root), resolvedTarget) || withinPath(resolvedRoot, resolvedTarget)) return true;
   let current = resolvedTarget;
   while (true) {
     if (existsSync(current)) {
       const realCurrent = safeRealpath(current);
-      if (realCurrent && withinPath(realRoot, realCurrent)) return true;
+      if (realCurrent && withinPath(resolvedRoot, realCurrent)) return true;
     }
     const parent = dirname(current);
     if (parent === current) return false;
@@ -44,7 +52,10 @@ function fail(message) {
 }
 
 function inside(root, path) {
-  return withinPath(realpathSync(root), realpathSync(path));
+  const realTarget = safeRealpath(path);
+  if (realTarget === null) return false;
+  const resolvedRoot = resolveRoot(root);
+  return resolvedRoot !== null && withinPath(resolvedRoot, realTarget);
 }
 
 function withinPath(root, path) {
@@ -480,14 +491,11 @@ function agySubagentEntries(parsed) {
 }
 
 function agySession(path, cwd, roots, gaps) {
-  const matchingRoot = roots.find((root) => {
-    const realRoot = safeRealpath(root);
-    return realRoot !== null && withinPath(realRoot, path);
-  });
+  const matchingRoot = roots.find((root) => inside(root, path));
   const initialConvDir = agyConversationDir(path);
   const brainRoot = matchingRoot
-    ? realpathSync(matchingRoot)
-    : initialConvDir ? realpathSync(dirname(initialConvDir)) : null;
+    ? resolveRoot(matchingRoot)
+    : initialConvDir ? resolveRoot(dirname(initialConvDir)) : null;
   const visited = new Set();
   const sessions = [];
   let workspaceVerified = false;
@@ -693,13 +701,7 @@ function evidence(host, cwd, requests) {
   const metadata = adapter.envId();
   const selected = requests.length ? requests : metadata ? [metadata] : [];
   if (!selected.length) return { host, sessions: [], gaps: [`current ${host} session identity is unavailable; full history was not established`] };
-  const verified = (path) => {
-    const realTarget = safeRealpath(path);
-    return realTarget !== null && roots.some((root) => {
-      const realRoot = safeRealpath(root);
-      return realRoot !== null && withinPath(realRoot, realTarget);
-    });
-  };
+  const verified = (path) => roots.some((root) => inside(root, path));
   const paths = [...new Set(selected.map((request) => adapter.resolveRequest(request, roots, cwd, verified)))];
   const gaps = [];
   const sessions = paths.flatMap((path) => adapter.loadSession(path, cwd, roots, gaps));
