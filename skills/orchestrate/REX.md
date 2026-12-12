@@ -7,7 +7,7 @@ Rex currently qualifies Codex for live unattended orchestration. Antigravity (`a
 ## Set up the run
 
 1. Verify the inherited session and block together with `rex block inspect -s "$REX_SESSION" "$REX_BLOCK" --json`. Save its window ID. Use the full IDs for every operation, including after focus changes. Report an invalid or inaccessible target before creating lanes. Use the host's normal permissions for the Rex socket, Git and GitHub.
-2. Identify KIND from authoritative current-session host metadata or the signals in Setup step 3:
+2. Identify KIND from authoritative current-session host metadata or the signals in [Setup step 3](OPERATIONS.md#herdr-setup-steps-1-through-4):
    - **Codex (`codex`)**: require the `codex` CLI. Resolve the coordinator's effective Codex home to an absolute directory (default `~/.codex`). Save it as `WORKER_HOME` and use its `sessions/` directory for `SESSION_ROOT`.
    - **Antigravity (`agy`)**: require the `agy` CLI (`command -v agy`) and confirm the harness is qualified under `references/harnesses.md`. Resolve the coordinator's effective app-data directory (`AGY_APP_DATA_DIR`, defaulting to `~/.gemini/antigravity-cli`) to an absolute directory. Save it as `WORKER_APP_DATA` and use `<WORKER_APP_DATA>/brain` for `SESSION_ROOT`. Create a run-owned temporary log directory with `mktemp -d` (`WORKER_LOG_DIR`) for per-worker `--log-file` binding.
    - For any other or unidentified host, stop with its name and explain which harnesses Rex orchestration supports. Do not select a different harness.
@@ -20,7 +20,7 @@ Open a placeholder per lane using `rex split -s "$REX_SESSION" -b ANCHOR --split
 To start a worker, split the lane's exited placeholder or exited prior worker using `-b PANE --split=right --focus=false --keep-open --shell=none --label WORKER -c WT --json --` with the same session, passing paths and options as individual arguments:
 
 - **Codex**: `env "CODEX_HOME=$WORKER_HOME" codex --no-alt-screen --model MODEL -c model_reasoning_effort=EFFORT`
-- **Antigravity (`agy`)**: `env "AGY_APP_DATA_DIR=$WORKER_APP_DATA" agy --log-file "$WORKER_LOG_DIR/$WORKER-<launch-seq>.log"` plus `--model "$ACTIVE_MODEL"` (only when known) and `--effort "$EFFORT"` (using the phase-specific level from [WORKER.md](WORKER.md)). If the active model rejects `--effort`, retry once without `--effort` and record the fallback. Never pass `--dangerously-skip-permissions`, `--mode auto`, `--continue`, `--resume`, or `--conversation`.
+- **Antigravity (`agy`)**: `env "AGY_APP_DATA_DIR=$WORKER_APP_DATA" agy --log-file "$WORKER_LOG_DIR/$WORKER-<launch-seq>.log"` plus `--model "$ACTIVE_MODEL"` (only when known) and `--effort "$EFFORT"` (using the phase-specific level from [WORKER.md](WORKER.md)). If the active model rejects `--effort`, retry once without `--effort` and record the fallback. Never pass `--dangerously-skip-permissions`, `--mode auto`, `--continue`, `-c`, `--resume`, `--conversation`, `-r`, `--remote-agent`, or `--remote-control`.
 
 Record the replacement block ID before closing the exited, run-owned old block with `rex block close -s SESSION OLD`. The replacement occupies its lane. An ambiguous replacement, unexpected process exit or failure to confirm ownership parks the lane.
 

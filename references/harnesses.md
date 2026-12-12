@@ -103,4 +103,4 @@ Pass each non-null setting as one literal process argument, without shell re-eva
 | OMP | `--model "$MODEL"` and `--thinking "$EFFORT"` |
 | Antigravity (`agy`) | `--model "$MODEL"` and `--effort "$EFFORT"` |
 
-Build an argument vector or add quoted arguments directly to the fixed command. Never use `eval`, command substitution, or a string-built command. A null model omits its flag. A null effort omits its override. Cursor has no separate effort value, and its complete model specification stays opaque.
+Build an argument vector or add quoted arguments directly to the fixed command. Never use `eval`, command substitution, or a string-built command. A null model omits its flag. A null effort omits its override. Cursor has no separate effort value, and its complete model specification stays opaque. Antigravity (`agy`) peer runs must never add `--dangerously-skip-permissions`, `--mode auto`, `--mode accept-edits`, `--continue`, `-c`, `--resume`, `--conversation`, `-r`, `--remote-agent`, or `--remote-control`.

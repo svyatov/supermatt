@@ -1113,3 +1113,65 @@ test("Antigravity refuses mtime guessing, honors AGY_CONVERSATION_ID and default
   assert.notEqual(badJsonl.status, 0);
   assert.match(badJsonl.stderr, /malformed JSONL/);
 });
+
+test("Antigravity accepts valid tool-only child subagent transcripts and rejects empty or non-Antigravity children", (t) => {
+  const home = workspace(t);
+  const appData = join(home, "agy-data");
+  const brain = join(appData, "brain");
+  const parent = join(brain, "conv-parent", ".system_generated", "logs", "transcript.jsonl");
+  const child = join(brain, "conv-tool-only", ".system_generated", "logs", "transcript.jsonl");
+  const meta = join(brain, "conv-parent", ".system_generated", "subagents", "sub-1.json");
+  mkdirSync(dirname(parent), { recursive: true });
+  mkdirSync(dirname(child), { recursive: true });
+  mkdirSync(dirname(meta), { recursive: true });
+
+  writeFileSync(parent, [
+    { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Parent prompt" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "Parent answer" },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  writeFileSync(child, [
+    { step_index: 0, source: "SYSTEM", type: "SYSTEM_MESSAGE", status: "DONE", content: "You are a subagent. Use send_message." },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", thinking: "checking...", tool_calls: [{ name: "run_command" }] },
+    { step_index: 2, source: "MODEL", type: "GENERIC", status: "DONE", content: "Command exited with code 0" },
+    { step_index: 3, source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", tool_calls: [{ name: "send_message", args: { Message: "All checks passed" } }] },
+    { step_index: 4, source: "MODEL", type: "GENERIC", status: "DONE", content: "Message sent" },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  writeFileSync(meta, JSON.stringify({
+    conversationId: "conv-tool-only",
+    workspaceUris: ["file:///workspace/project"],
+  }));
+
+  const ok = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-parent"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  const output = JSON.parse(ok.stdout);
+  assert.deepEqual(output.sessions.map(({ path }) => path), [realpathSync(parent), realpathSync(child)]);
+  assert.deepEqual(output.sessions[0].records, [
+    { line: 1, kind: "user", text: "Parent prompt" },
+    { line: 2, kind: "assistant", text: "Parent answer" },
+  ]);
+  assert.deepEqual(output.sessions[1].records, []);
+  assert.deepEqual(output.gaps, []);
+
+  // Empty child JSONL fails closed.
+  writeFileSync(child, "\n");
+  const emptyChild = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-parent"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(emptyChild.status, 0);
+  assert.equal(emptyChild.stdout, "");
+  assert.match(emptyChild.stderr, /unsupported agy transcript schema/);
+
+  // Non-Antigravity child JSONL fails closed.
+  writeFileSync(child, JSON.stringify({ role: "assistant", message: { content: "not agy" } }) + "\n");
+  const nonAgyChild = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-parent"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(nonAgyChild.status, 0);
+  assert.equal(nonAgyChild.stdout, "");
+  assert.match(nonAgyChild.stderr, /unsupported agy transcript schema/);
+});

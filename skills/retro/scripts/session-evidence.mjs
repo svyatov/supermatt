@@ -359,11 +359,19 @@ function agyFullSteps(path, gaps) {
   }
 }
 
+const AGY_STEP_TYPES = new Set(["USER_INPUT", "PLANNER_RESPONSE", "SYSTEM_MESSAGE", "GENERIC", "CHECKPOINT"]);
+
+function isAgyStep(value) {
+  return Number.isInteger(value.step_index) && value.step_index >= 0
+    && (AGY_STEP_TYPES.has(value.type) || /SUMMARY|COMPACT/i.test(value.type));
+}
+
 function agyRecords(path, main = false, gaps = []) {
   const entries = jsonl(path);
   const needsFull = entries.some(({ value }) => Array.isArray(value?.truncated_fields) && value.truncated_fields.length > 0);
   const fullSteps = needsFull ? agyFullSteps(path, gaps) : null;
   const records = [];
+  let recognizedStep = false;
   for (const { line, value: raw } of entries) {
     if (!raw || typeof raw !== "object" || typeof raw.type !== "string") continue;
     let value = raw;
@@ -374,6 +382,7 @@ function agyRecords(path, main = false, gaps = []) {
         gaps.push(`agy transcript ${path}:${line}: truncated step_index ${raw.step_index ?? "missing"} not found in transcript_full.jsonl`);
       }
     }
+    if (isAgyStep(value)) recognizedStep = true;
     if (value.type === "USER_INPUT") {
       const spoken = text(value.content) || text(value.user_input) || text(value.text);
       if (spoken) records.push({ line, kind: "user", text: spoken });
@@ -389,7 +398,7 @@ function agyRecords(path, main = false, gaps = []) {
       if (errorText) records.push({ line, kind: "tool-error", text: errorText });
     }
   }
-  if (!records.length || (main && !records.some(({ kind }) => kind === "user"))) {
+  if (!recognizedStep || (main && (!records.length || !records.some(({ kind }) => kind === "user")))) {
     fail(`unsupported agy transcript schema at ${path}`);
   }
   return records;

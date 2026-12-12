@@ -51,7 +51,7 @@ For Step 7 validation, replace `<axis>` with `validate`.
 Square-bracketed arguments are conditional notation, not literal shell syntax. Omit the pair when its value is null. Never build or re-evaluate a command string.
 
 - Never add Cursor `--force`, `--yolo`, `--approve-mcps`, `--worktree`, `--resume`, `--continue`, or `--trust`.
-- Never add Antigravity (`agy`) `--dangerously-skip-permissions`, `--mode auto`, `--mode accept-edits`, `--continue`, `--resume`, `--conversation`, or `--remote-agent`.
+- Never add Antigravity (`agy`) `--dangerously-skip-permissions`, `--mode auto`, `--mode accept-edits`, `--continue`, `-c`, `--resume`, `--conversation`, `-r`, `--remote-agent`, or `--remote-control`.
 - Cursor isolation is Ask mode with inherited configuration and session persistence, not sandbox parity.
 - Antigravity isolation is plan mode with terminal sandboxing and slash commands disabled, while inheriting user and workspace rules, MCP servers, plugins, executable hooks, and local conversation persistence under `~/.gemini/antigravity-cli/brain/`.
 - OMP isolation is evidence-only with repository tools disabled and incomplete inherited-configuration and MCP isolation.
