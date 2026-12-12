@@ -1215,18 +1215,68 @@ test("Antigravity rejects absolute session directory and brain file paths that s
   const exportedOut = JSON.parse(exported.stdout);
   assert.deepEqual(texts(exportedOut), ["Outside secret"]);
   assert.ok(exportedOut.gaps.some((gap) => /workspaceUris/.test(gap)));
+
+  // Sibling transcript symlink inside brain root (outside requested conversation directory) must fail closed.
+  const convOk = join(brain, "conv-ok", ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(convOk), { recursive: true });
+  writeFileSync(convOk, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Sibling" }) + "\n");
+  const convCross = join(brain, "conv-cross");
+  const crossLog = join(convCross, ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(crossLog), { recursive: true });
+  symlinkSync(convOk, crossLog);
+  const crossDir = run(["--host", "agy", "--cwd", "/workspace/project", "--session", convCross], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(crossDir.status, 0);
+  assert.equal(crossDir.stdout, "");
+  assert.match(crossDir.stderr, /outside the verified agy brain root/);
+
+  // External conversation directory outside brain root (even with self-contained transcript) must fail closed.
+  const extConv = join(home, "conv-ext");
+  const extLog = join(extConv, ".system_generated", "logs", "transcript.jsonl");
+  mkdirSync(dirname(extLog), { recursive: true });
+  writeFileSync(extLog, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "External dir" }) + "\n");
+  const extDirRes = run(["--host", "agy", "--cwd", "/workspace/project", "--session", extConv], {
+    HOME: home,
+    AGY_APP_DATA_DIR: appData,
+  });
+  assert.notEqual(extDirRes.status, 0);
+  assert.equal(extDirRes.stdout, "");
+  assert.match(extDirRes.stderr, /outside the verified agy brain root/);
+
+  // Intermediate directory symlink escaping brain root fails closed even across symlink/canonical prefix aliases.
+  symlinkSync(extConv, join(brain, "conv-link"));
+  const aliasAppData = join(home, "alias-data");
+  symlinkSync(appData, aliasAppData);
+  for (const [envDir, sessionPrefix] of [
+    [realpathSync(appData), aliasAppData],
+    [aliasAppData, realpathSync(appData)],
+  ]) {
+    const aliasedFile = join(sessionPrefix, "brain", "conv-link", ".system_generated", "logs", "transcript.jsonl");
+    const bypassed = run(["--host", "agy", "--cwd", "/workspace/project", "--session", aliasedFile], {
+      HOME: home,
+      AGY_APP_DATA_DIR: envDir,
+    });
+    assert.notEqual(bypassed.status, 0);
+    assert.equal(bypassed.stdout, "");
+    assert.match(bypassed.stderr, /outside the verified agy brain root/);
+  }
 });
 
-test("Antigravity extracts nonzero GENERIC command exits as tool-error without flagging exit 0 or duplicating ERROR status", (t) => {
+test("Antigravity extracts nonzero GENERIC command exits as tool-error without flagging exit 0, body quotes, or duplicating ERROR status", (t) => {
   const home = workspace(t);
   const appData = join(home, "agy-data");
   const main = join(appData, "brain", "conv-cmd", ".system_generated", "logs", "transcript.jsonl");
   mkdirSync(dirname(main), { recursive: true });
   writeFileSync(main, [
     { step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Run tests" },
-    { step_index: 1, source: "MODEL", type: "GENERIC", status: "DONE", content: "Created At: 2026-12-12T00:00:00Z\nCommand exited with code 0.\nAll passed" },
-    { step_index: 2, source: "MODEL", type: "GENERIC", status: "DONE", content: "Created At: 2026-12-12T00:00:01Z\nCommand exited with code 1.\nAssertionError: failed" },
-    { step_index: 3, source: "MODEL", type: "GENERIC", status: "ERROR", content: "Command exited with code 2.\nSyntax error" },
+    { step_index: 1, source: "MODEL", type: "GENERIC", status: "DONE", content: "Created At: 2026-12-12T00:00:00Z\nCompleted At: 2026-12-12T00:00:00Z\nCommand exited with code 0.\n\nCommand output:\nCommand exited with code 1." },
+    { step_index: 2, source: "MODEL", type: "GENERIC", status: "DONE", content: "Showing lines 1-3 of 3\nCommand exited with code 2." },
+    { step_index: 3, source: "MODEL", type: "GENERIC", status: "DONE", content: "Created At: 2026-12-12T00:00:01Z\nCompleted At: 2026-12-12T00:00:02Z\nCommand exited with code 1.\nAssertionError: failed" },
+    { step_index: 4, source: "MODEL", type: "GENERIC", status: "DONE", content: "Duration: 1s\nCommand exited with code 127.\nnot found" },
+    { step_index: 5, source: "MODEL", type: "GENERIC", status: "DONE", content: "Command exited with code 2.\nbare failure" },
+    { step_index: 6, source: "MODEL", type: "GENERIC", status: "ERROR", content: "Command exited with code 2.\nSyntax error" },
   ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
 
   const result = run(["--host", "agy", "--cwd", "/workspace/project", "--session", "conv-cmd"], {
@@ -1237,8 +1287,10 @@ test("Antigravity extracts nonzero GENERIC command exits as tool-error without f
   const records = JSON.parse(result.stdout).sessions[0].records;
   assert.deepEqual(records, [
     { line: 1, kind: "user", text: "Run tests" },
-    { line: 3, kind: "tool-error", text: "Created At: 2026-12-12T00:00:01Z\nCommand exited with code 1.\nAssertionError: failed" },
-    { line: 4, kind: "tool-error", text: "Command exited with code 2.\nSyntax error" },
+    { line: 4, kind: "tool-error", text: "Created At: 2026-12-12T00:00:01Z\nCompleted At: 2026-12-12T00:00:02Z\nCommand exited with code 1.\nAssertionError: failed" },
+    { line: 5, kind: "tool-error", text: "Duration: 1s\nCommand exited with code 127.\nnot found" },
+    { line: 6, kind: "tool-error", text: "Command exited with code 2.\nbare failure" },
+    { line: 7, kind: "tool-error", text: "Command exited with code 2.\nSyntax error" },
   ]);
 });
 

@@ -8,7 +8,19 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const AGY_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+const AGY_NONZERO_EXIT = /^(?:(?:Created At|Completed At|Duration):[^\r\n]*\r?\n)*Command exited with code [1-9]\d*\./;
 const agyTranscriptPath = (convDir) => join(convDir, ".system_generated", "logs", "transcript.jsonl");
+
+function anyAncestorInside(root, target) {
+  if (!existsSync(root)) return false;
+  let current = resolve(target);
+  while (true) {
+    if (existsSync(current) && inside(root, current)) return true;
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
 
 function fail(message) {
   throw new Error(message);
@@ -397,7 +409,7 @@ function agyRecords(path, main = false, gaps = []) {
     if (value.status === "ERROR") {
       const errorText = text(value.error) || text(value.content) || text(value.message);
       if (errorText) records.push({ line, kind: "tool-error", text: errorText });
-    } else if (value.type === "GENERIC" && typeof value.content === "string" && /^Command exited with code [1-9]\d*\./m.test(value.content)) {
+    } else if (value.type === "GENERIC" && typeof value.content === "string" && AGY_NONZERO_EXIT.test(value.content)) {
       records.push({ line, kind: "tool-error", text: value.content });
     }
   }
@@ -580,9 +592,7 @@ const HOST_ADAPTERS = {
             fail(`path is outside the verified agy brain root: ${request}`);
           }
         } else {
-          const inBrain = roots.some((root) => withinPath(resolve(root), resolve(request))
-            || (existsSync(root) && existsSync(dirname(request)) && inside(root, dirname(request))));
-          if (inBrain && !verified(candidate)) {
+          if (roots.some((root) => anyAncestorInside(root, request)) && !verified(candidate)) {
             fail(`path is outside the verified agy brain root: ${request}`);
           }
         }
