@@ -11,11 +11,28 @@ const AGY_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const AGY_NONZERO_EXIT = /^(?:(?:Created At|Completed At|Duration):[^\r\n]*\r?\n)*Command exited with code [1-9]\d*\./;
 const agyTranscriptPath = (convDir) => join(convDir, ".system_generated", "logs", "transcript.jsonl");
 
+function safeRealpath(path) {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    if (error?.code === "EPERM" || error?.code === "EACCES" || error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 function anyAncestorInside(root, target) {
   if (!existsSync(root)) return false;
-  let current = resolve(target);
+  const resolvedRoot = resolve(root);
+  const resolvedTarget = resolve(target);
+  if (withinPath(resolvedRoot, resolvedTarget)) return true;
+  const realRoot = safeRealpath(root);
+  if (!realRoot) return false;
+  let current = resolvedTarget;
   while (true) {
-    if (existsSync(current) && inside(root, current)) return true;
+    if (existsSync(current)) {
+      const realCurrent = safeRealpath(current);
+      if (realCurrent && withinPath(realRoot, realCurrent)) return true;
+    }
     const parent = dirname(current);
     if (parent === current) return false;
     current = parent;
@@ -432,15 +449,15 @@ function agyWorkspacePath(uri) {
 }
 
 function agyWorkspaceMatches(cwd, uris) {
-  const cwdReal = existsSync(cwd) ? realpathSync(cwd) : null;
+  const cwdReal = safeRealpath(cwd);
   return uris.some((uri) => {
     const candidate = agyWorkspacePath(uri);
     if (!candidate) return false;
     const resolved = resolve(candidate);
     if (resolved === cwd || withinPath(cwd, resolved)) return true;
-    if (cwdReal && existsSync(candidate)) {
-      const candidateReal = realpathSync(candidate);
-      if (candidateReal === cwdReal || withinPath(cwdReal, candidateReal)) return true;
+    if (cwdReal) {
+      const candidateReal = safeRealpath(candidate);
+      if (candidateReal && (candidateReal === cwdReal || withinPath(cwdReal, candidateReal))) return true;
     }
     return false;
   });
@@ -463,7 +480,10 @@ function agySubagentEntries(parsed) {
 }
 
 function agySession(path, cwd, roots, gaps) {
-  const matchingRoot = roots.find((root) => existsSync(root) && inside(root, path));
+  const matchingRoot = roots.find((root) => {
+    const realRoot = safeRealpath(root);
+    return realRoot !== null && withinPath(realRoot, path);
+  });
   const initialConvDir = agyConversationDir(path);
   const brainRoot = matchingRoot
     ? realpathSync(matchingRoot)
@@ -673,7 +693,13 @@ function evidence(host, cwd, requests) {
   const metadata = adapter.envId();
   const selected = requests.length ? requests : metadata ? [metadata] : [];
   if (!selected.length) return { host, sessions: [], gaps: [`current ${host} session identity is unavailable; full history was not established`] };
-  const verified = (path) => existsSync(path) && roots.some((root) => existsSync(root) && inside(root, path));
+  const verified = (path) => {
+    const realTarget = safeRealpath(path);
+    return realTarget !== null && roots.some((root) => {
+      const realRoot = safeRealpath(root);
+      return realRoot !== null && withinPath(realRoot, realTarget);
+    });
+  };
   const paths = [...new Set(selected.map((request) => adapter.resolveRequest(request, roots, cwd, verified)))];
   const gaps = [];
   const sessions = paths.flatMap((path) => adapter.loadSession(path, cwd, roots, gaps));

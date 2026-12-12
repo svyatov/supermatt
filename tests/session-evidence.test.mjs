@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1261,6 +1261,23 @@ test("Antigravity rejects absolute session directory and brain file paths that s
     assert.notEqual(bypassed.status, 0);
     assert.equal(bypassed.stdout, "");
     assert.match(bypassed.stderr, /outside the verified agy brain root/);
+  }
+
+  // Exported .jsonl still extracts when an unrelated AGY_APP_DATA_DIR is unreadable (EACCES/EPERM).
+  if (process.getuid?.() !== 0) {
+    const lockedApp = join(home, "locked-app");
+    mkdirSync(join(lockedApp, "brain"), { recursive: true });
+    chmodSync(lockedApp, 0o000);
+    try {
+      const withLockedRoot = run(["--host", "agy", "--cwd", "/workspace/project", "--session", outside], {
+        HOME: home,
+        AGY_APP_DATA_DIR: lockedApp,
+      });
+      assert.equal(withLockedRoot.status, 0, withLockedRoot.stderr);
+      assert.deepEqual(texts(JSON.parse(withLockedRoot.stdout)), ["Outside secret"]);
+    } finally {
+      chmodSync(lockedApp, 0o700);
+    }
   }
 });
 
