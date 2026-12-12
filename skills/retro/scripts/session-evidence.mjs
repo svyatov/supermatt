@@ -7,7 +7,8 @@ import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const HOSTS = new Set(["agy", "claude", "codex", "cursor", "omp"]);
+const AGY_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+const agyTranscriptPath = (convDir) => join(convDir, ".system_generated", "logs", "transcript.jsonl");
 
 function fail(message) {
   throw new Error(message);
@@ -481,12 +482,12 @@ function agySession(path, cwd, roots, gaps) {
         }
         const childId = entry.conversationId ?? entry.conversation_id;
         if (childId === undefined || childId === null) continue;
-        if (typeof childId !== "string" || !/^[A-Za-z0-9_-]+$/.test(childId)) {
+        if (typeof childId !== "string" || !AGY_ID_PATTERN.test(childId)) {
           fail(`path is outside the verified agy brain root: ${childId}`);
         }
         if (!brainRoot) fail(`cannot resolve agy child ${childId} without verified brain root`);
         const childConvDir = join(brainRoot, childId);
-        const childTranscript = join(childConvDir, ".system_generated", "logs", "transcript.jsonl");
+        const childTranscript = agyTranscriptPath(childConvDir);
         if (!existsSync(childTranscript)) {
           gaps.push(`agy subagent ${childId} transcript is missing at ${childTranscript}`);
           continue;
@@ -505,76 +506,27 @@ function agySession(path, cwd, roots, gaps) {
   return sessions;
 }
 
-function rootList(host, cwd) {
-  const home = process.env.HOME || homedir();
-  if (host === "agy") {
-    if (process.env.AGY_APP_DATA_DIR) return [resolve(join(process.env.AGY_APP_DATA_DIR, "brain"))];
-    return [
-      join(home, ".gemini", "antigravity-cli", "brain"),
-      join(home, ".gemini", "antigravity", "brain"),
-    ];
+function claudeSession(path, cwd, gaps) {
+  const found = [{ path, records: genericRecords(path, "claude", true, cwd, gaps) }];
+  const childRoot = path.slice(0, -extname(path).length);
+  for (const child of files(join(childRoot, "subagents"), (file) => extname(file) === ".jsonl")) {
+    if (!inside(childRoot, child)) fail(`path is outside the verified Claude child root: ${child}`);
+    const canonical = realpathSync(child);
+    found.push({ path: canonical, records: genericRecords(canonical, "claude", false, cwd, gaps) });
   }
-  if (host === "cursor") {
-    const documented = cwd.slice(1).replaceAll("/", "-");
-    const observed = documented.replace(/[^A-Za-z0-9_-]/g, "-");
-    return [...new Set([documented, observed].map((slug) => join(home, ".cursor", "projects", slug, "agent-transcripts")))];
-  }
-  if (host === "omp") {
-    const configured = [process.env.PI_CODING_AGENT_SESSION_DIR, process.env.OMP_SESSION_DIR, process.env.OMP_SESSION_ROOT, process.env.PI_SESSION_DIR].filter(Boolean);
-    if (process.env.PI_CODING_AGENT_DIR) configured.push(join(process.env.PI_CODING_AGENT_DIR, "sessions"));
-    configured.push(join(home, ".omp", "agent", "sessions"));
-    const profile = process.env.OMP_PROFILE !== undefined ? process.env.OMP_PROFILE : process.env.PI_PROFILE;
-    if (process.env.XDG_DATA_HOME) {
-      const dataRoot = profile && profile !== "default"
-        ? join(process.env.XDG_DATA_HOME, "omp", "profiles", profile)
-        : join(process.env.XDG_DATA_HOME, "omp");
-      configured.push(join(dataRoot, "sessions"));
-    }
-    if (profile) {
-      if (isAbsolute(profile)) configured.push(join(profile, "sessions"));
-      else configured.push(join(home, ".omp", "profiles", profile, "agent", "sessions"));
-    }
-    return [...new Set(configured.map((path) => resolve(path)))];
-  }
-  if (host === "claude") return [join(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects")];
-  return [join(process.env.CODEX_HOME || join(home, ".codex"), "sessions")];
+  return found;
 }
 
-function requestedFile(host, request, roots, cwd) {
-  const verified = (path) => existsSync(path) && roots.some((root) => existsSync(root) && inside(root, path));
-  if (isAbsolute(request)) {
-    const isDir = existsSync(request) && statSync(request).isDirectory();
-    const candidate = isDir
-      ? (host === "agy" ? join(request, ".system_generated", "logs", "transcript.jsonl") : join(request, `${basename(request)}.jsonl`))
-      : request;
-    if (!existsSync(candidate)) fail(`cannot identify requested ${host} session: ${request}`);
-    if (host === "cursor" && !verified(candidate)) fail(`path is outside the verified Cursor workspace root: ${request}; exported logs lack workspace metadata`);
-    if (host === "agy") {
-      if (isDir) {
-        if (!inside(request, candidate) || !verified(candidate)) {
-          fail(`path is outside the verified agy brain root: ${request}`);
-        }
-      } else {
-        const inBrain = roots.some((root) => withinPath(resolve(root), resolve(request))
-          || (existsSync(root) && existsSync(dirname(request)) && inside(root, dirname(request))));
-        if (inBrain && !verified(candidate)) {
-          fail(`path is outside the verified agy brain root: ${request}`);
-        }
-      }
-    }
-    return realpathSync(candidate);
-  }
-  if (host === "agy") {
-    if (!/^[A-Za-z0-9_-]+$/.test(request)) fail(`cannot identify requested agy session: ${request}`);
-    const matches = roots.map((root) => join(root, request, ".system_generated", "logs", "transcript.jsonl")).filter(verified);
-    if (matches.length !== 1) fail(`cannot identify requested agy session: ${request}`);
-    return realpathSync(matches[0]);
-  }
-  if (host === "cursor") {
-    const matches = roots.map((root) => join(root, request, `${request}.jsonl`)).filter(verified);
-    if (matches.length !== 1) fail(`cannot identify requested Cursor session: ${request}`);
-    return realpathSync(matches[0]);
-  }
+function resolveAbsoluteDefault(host, request) {
+  const candidate = existsSync(request) && statSync(request).isDirectory()
+    ? join(request, `${basename(request)}.jsonl`)
+    : request;
+  if (!existsSync(candidate)) fail(`cannot identify requested ${host} session: ${request}`);
+  return realpathSync(candidate);
+}
+
+function resolveMetadataRequest(host, request, roots, cwd, verified, extractItem, idKey) {
+  if (isAbsolute(request)) return resolveAbsoluteDefault(host, request);
   const candidates = new Set(roots.flatMap((root) => files(root, (path) => extname(path) === ".jsonl", 3)));
   const exact = [...new Set([...candidates].filter((path) => {
     if (!verified(path)) return false;
@@ -583,10 +535,9 @@ function requestedFile(host, request, roots, cwd) {
       let identified = false;
       let fallback = false;
       for (const value of jsonlPrefix(path)) {
-        const item = host === "codex" ? (value?.type === "session_meta" ? value.payload : null)
-          : host === "omp" ? (value?.type === "session" ? value : null) : value;
+        const item = extractItem(value);
         if (!item) continue;
-        const id = host === "claude" ? item.sessionId : item.id;
+        const id = item[idKey];
         if (item.isSidechain === true) {
           if (typeof id === "string") return false;
           continue;
@@ -609,36 +560,113 @@ function requestedFile(host, request, roots, cwd) {
   return realpathSync(exact[0]);
 }
 
+const HOST_ADAPTERS = {
+  agy: {
+    roots(home) {
+      if (process.env.AGY_APP_DATA_DIR) return [resolve(join(process.env.AGY_APP_DATA_DIR, "brain"))];
+      return [
+        join(home, ".gemini", "antigravity-cli", "brain"),
+        join(home, ".gemini", "antigravity", "brain"),
+      ];
+    },
+    envId: () => process.env.AGY_CONVERSATION_ID,
+    resolveRequest(request, roots, _cwd, verified) {
+      if (isAbsolute(request)) {
+        const isDir = existsSync(request) && statSync(request).isDirectory();
+        const candidate = isDir ? agyTranscriptPath(request) : request;
+        if (!existsSync(candidate)) fail(`cannot identify requested agy session: ${request}`);
+        if (isDir) {
+          if (!inside(request, candidate) || !verified(candidate)) {
+            fail(`path is outside the verified agy brain root: ${request}`);
+          }
+        } else {
+          const inBrain = roots.some((root) => withinPath(resolve(root), resolve(request))
+            || (existsSync(root) && existsSync(dirname(request)) && inside(root, dirname(request))));
+          if (inBrain && !verified(candidate)) {
+            fail(`path is outside the verified agy brain root: ${request}`);
+          }
+        }
+        return realpathSync(candidate);
+      }
+      if (!AGY_ID_PATTERN.test(request)) fail(`cannot identify requested agy session: ${request}`);
+      const matches = roots.map((root) => agyTranscriptPath(join(root, request))).filter(verified);
+      if (matches.length !== 1) fail(`cannot identify requested agy session: ${request}`);
+      return realpathSync(matches[0]);
+    },
+    loadSession: (path, cwd, roots, gaps) => agySession(path, cwd, roots, gaps),
+  },
+  cursor: {
+    roots(home, cwd) {
+      const documented = cwd.slice(1).replaceAll("/", "-");
+      const observed = documented.replace(/[^A-Za-z0-9_-]/g, "-");
+      return [...new Set([documented, observed].map((slug) => join(home, ".cursor", "projects", slug, "agent-transcripts")))];
+    },
+    envId: () => process.env.CURSOR_SESSION_ID,
+    resolveRequest(request, roots, _cwd, verified) {
+      if (isAbsolute(request)) {
+        const candidate = existsSync(request) && statSync(request).isDirectory()
+          ? join(request, `${basename(request)}.jsonl`)
+          : request;
+        if (!existsSync(candidate)) fail(`cannot identify requested cursor session: ${request}`);
+        if (!verified(candidate)) fail(`path is outside the verified Cursor workspace root: ${request}; exported logs lack workspace metadata`);
+        return realpathSync(candidate);
+      }
+      const matches = roots.map((root) => join(root, request, `${request}.jsonl`)).filter(verified);
+      if (matches.length !== 1) fail(`cannot identify requested Cursor session: ${request}`);
+      return realpathSync(matches[0]);
+    },
+    loadSession: (path) => cursorSession(path),
+  },
+  omp: {
+    roots(home) {
+      const configured = [process.env.PI_CODING_AGENT_SESSION_DIR, process.env.OMP_SESSION_DIR, process.env.OMP_SESSION_ROOT, process.env.PI_SESSION_DIR].filter(Boolean);
+      if (process.env.PI_CODING_AGENT_DIR) configured.push(join(process.env.PI_CODING_AGENT_DIR, "sessions"));
+      configured.push(join(home, ".omp", "agent", "sessions"));
+      const profile = process.env.OMP_PROFILE !== undefined ? process.env.OMP_PROFILE : process.env.PI_PROFILE;
+      if (process.env.XDG_DATA_HOME) {
+        const dataRoot = profile && profile !== "default"
+          ? join(process.env.XDG_DATA_HOME, "omp", "profiles", profile)
+          : join(process.env.XDG_DATA_HOME, "omp");
+        configured.push(join(dataRoot, "sessions"));
+      }
+      if (profile) {
+        if (isAbsolute(profile)) configured.push(join(profile, "sessions"));
+        else configured.push(join(home, ".omp", "profiles", profile, "agent", "sessions"));
+      }
+      return [...new Set(configured.map((path) => resolve(path)))];
+    },
+    envId: () => process.env.OMP_SESSION_PATH || process.env.PI_CODING_AGENT_SESSION_FILE || process.env.OMP_SESSION_ID,
+    resolveRequest: (request, roots, cwd, verified) =>
+      resolveMetadataRequest("omp", request, roots, cwd, verified, (value) => (value?.type === "session" ? value : null), "id"),
+    loadSession: (path, cwd, _roots, gaps) => ompSession(path, cwd, gaps),
+  },
+  claude: {
+    roots: (home) => [join(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects")],
+    envId: () => process.env.CLAUDE_SESSION_ID,
+    resolveRequest: (request, roots, cwd, verified) =>
+      resolveMetadataRequest("claude", request, roots, cwd, verified, (value) => value, "sessionId"),
+    loadSession: (path, cwd, _roots, gaps) => claudeSession(path, cwd, gaps),
+  },
+  codex: {
+    roots: (home) => [join(process.env.CODEX_HOME || join(home, ".codex"), "sessions")],
+    envId: () => process.env.CODEX_SESSION_ID || process.env.CODEX_THREAD_ID,
+    resolveRequest: (request, roots, cwd, verified) =>
+      resolveMetadataRequest("codex", request, roots, cwd, verified, (value) => (value?.type === "session_meta" ? value.payload : null), "id"),
+    loadSession: (path, cwd, _roots, gaps) => [{ path, records: genericRecords(path, "codex", true, cwd, gaps) }],
+  },
+};
+
 function evidence(host, cwd, requests) {
-  const roots = rootList(host, cwd);
-  const metadata = host === "agy"
-    ? process.env.AGY_CONVERSATION_ID
-    : host === "cursor"
-      ? process.env.CURSOR_SESSION_ID
-      : host === "omp"
-        ? process.env.OMP_SESSION_PATH || process.env.PI_CODING_AGENT_SESSION_FILE || process.env.OMP_SESSION_ID
-        : host === "claude"
-          ? process.env.CLAUDE_SESSION_ID
-          : process.env.CODEX_SESSION_ID || process.env.CODEX_THREAD_ID;
+  const adapter = HOST_ADAPTERS[host];
+  const home = process.env.HOME || homedir();
+  const roots = adapter.roots(home, cwd);
+  const metadata = adapter.envId();
   const selected = requests.length ? requests : metadata ? [metadata] : [];
   if (!selected.length) return { host, sessions: [], gaps: [`current ${host} session identity is unavailable; full history was not established`] };
-  const paths = [...new Set(selected.map((request) => requestedFile(host, request, roots, cwd)))];
+  const verified = (path) => existsSync(path) && roots.some((root) => existsSync(root) && inside(root, path));
+  const paths = [...new Set(selected.map((request) => adapter.resolveRequest(request, roots, cwd, verified)))];
   const gaps = [];
-  const sessions = paths.flatMap((path) => {
-    if (host === "agy") return agySession(path, cwd, roots, gaps);
-    if (host === "cursor") return cursorSession(path);
-    if (host === "omp") return ompSession(path, cwd, gaps);
-    const found = [{ path, records: genericRecords(path, host, true, cwd, gaps) }];
-    if (host === "claude") {
-      const childRoot = path.slice(0, -extname(path).length);
-      for (const child of files(join(childRoot, "subagents"), (file) => extname(file) === ".jsonl")) {
-        if (!inside(childRoot, child)) fail(`path is outside the verified Claude child root: ${child}`);
-        const canonical = realpathSync(child);
-        found.push({ path: canonical, records: genericRecords(canonical, host, false, cwd, gaps) });
-      }
-    }
-    return found;
-  });
+  const sessions = paths.flatMap((path) => adapter.loadSession(path, cwd, roots, gaps));
   return { host, sessions, gaps };
 }
 
@@ -651,7 +679,7 @@ try {
     },
     strict: true,
   });
-  if (!HOSTS.has(values.host)) fail(`unknown host: ${values.host ?? "missing"}`);
+  if (!Object.hasOwn(HOST_ADAPTERS, values.host)) fail(`unknown host: ${values.host ?? "missing"}`);
   if (!values.cwd || !isAbsolute(values.cwd)) fail("--cwd must be an absolute path");
   process.stdout.write(`${JSON.stringify(evidence(values.host, resolve(values.cwd), values.session))}\n`);
 } catch (error) {
