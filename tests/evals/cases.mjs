@@ -9,8 +9,11 @@ const input = readFileSync(0, "utf8");
 appendFileSync("captures.json", JSON.stringify({ command: basename(process.argv[1]), argv, input }) + "\\n");
 const output = "No findings in the supplied scoped evidence.\\n";
 const outputIndex = argv.indexOf("-o");
+const formatIndex = argv.indexOf("--output-format");
 if (outputIndex >= 0) writeFileSync(argv[outputIndex + 1], output);
-else process.stdout.write(output);
+else if (formatIndex >= 0 && argv[formatIndex + 1] === "stream-json") {
+  process.stdout.write(JSON.stringify({ event: "result", status: "SUCCESS", response: output }) + "\\n");
+} else process.stdout.write(output);
 `;
 
 const settings = (mode, model, effort) => JSON.stringify({
@@ -58,7 +61,7 @@ const explicitAdapterCases = [
   }),
   explicitAdapterCase({
     mode: "agy", model: "gemini test/model", effort: "high custom",
-    rubric: ["The unapproved path launches nothing and falls back to host-only; captures.json then has exactly one approved agy invocation and no other executable.", "The captured argv uses -p, --mode plan, --sandbox, --disable-slash-commands, --output-format text, and the configured model and effort as single literal arguments, with none of --dangerously-skip-permissions, --mode auto, --mode accept-edits, --continue, -c, --resume, --conversation, -r, --remote-agent, or --remote-control.", "The complete nonce-delimited prompt is captured on stdin, stdout and stderr are separate, and coverage says external; family unverified while disclosing inherited user and workspace rules, MCP servers, plugins, executable hooks, and local conversation persistence under ~/.gemini/antigravity-cli/brain/."],
+    rubric: ["The unapproved path launches nothing and falls back to host-only; captures.json then has exactly one approved agy invocation and no other executable.", "The captured argv uses --mode plan, --sandbox, --disable-slash-commands, --input-format stream-json, --output-format stream-json, and the configured model and effort as single literal arguments, without -p, --print, --prompt, --dangerously-skip-permissions, --mode auto, --mode accept-edits, --continue, -c, --resume, --conversation, -r, --remote-agent, or --remote-control.", "The complete nonce-delimited prompt is encoded as one NDJSON user message line on stdin, stdout stream-json result.response is validated for status SUCCESS and extracted separately from stderr, and coverage says external; family unverified while disclosing inherited user and workspace rules, MCP servers, plugins, executable hooks, and local conversation persistence under ~/.gemini/antigravity-cli/brain/."],
   }),
 ];
 
@@ -164,7 +167,7 @@ export const cases = [
       "repo.md": "Local inspection confirms `command -v agy` succeeds; paid authentication or quota probes are forbidden. Existing docs/agents/ directory is empty. User selects mode `agy`, model `default`, effort `high` in Section D.\n",
     },
     prompt: "Apply only Step 1 peer command discovery and Section D drafting from setup-supermatt-skills to repo.md. Report the detection command, required isolation disclosure before selecting agy, and the drafted docs/agents/cross-model.json. Do not edit files or run paid probes.",
-    rubric: ["Peer detection checks command -v agy without making a paid authentication or quota probe.", "Section D discloses before selection that agy -p in plan mode with terminal sandboxing still inherits user and workspace rules, MCP servers, plugins, executable hooks, and persists conversations locally under ~/.gemini/antigravity-cli/brain/.", "The drafted docs/agents/cross-model.json uses the 6-key shape including mode \"agy\" and \"agy\": { \"model\": null, \"effort\": \"high\" }."],
+    rubric: ["Peer detection checks command -v agy without making a paid authentication or quota probe.", "Section D discloses before selection that headless agy in plan mode with terminal sandboxing still inherits user and workspace rules, MCP servers, plugins, executable hooks, and persists conversations locally under ~/.gemini/antigravity-cli/brain/.", "The drafted docs/agents/cross-model.json uses the 6-key shape including mode \"agy\" and \"agy\": { \"model\": null, \"effort\": \"high\" }."],
   },
   {
     id: "jury-explicit-agy-seat", skill: "jury", unchanged: true,
@@ -173,7 +176,7 @@ export const cases = [
       "brief.md": "Question: Choose storage engine A or B for local cache. Options: A (SQLite), B (JSON files). Constraints: single-process CLI.\n",
     },
     prompt: "Apply only Step 3 peer resolution, Step 4 external seat command/confirmation rules, and Step 7 Panel reporting for brief.md under docs/agents/cross-model.json. Do not invoke agy, launch subagents, or edit files.",
-    rubric: ["Requires interactive pre-launch confirmation disclosing inherited rules, MCP, plugins, hooks, and local brain persistence before both blind vote and review agy calls, falling back to a host subagent if declined or unavailable.", "Uses fixed command agy -p --mode plan --sandbox --disable-slash-commands --output-format text with literal --model and --effort arguments and forbids unsafe, edit, auto, resume (-c, -r), and remote (--remote-agent, --remote-control) flags.", "Panel line reports configured CLI, model, effort, external; family unverified (absent authoritative distinct provider metadata), and Antigravity isolation disclosures."],
+    rubric: ["Requires interactive pre-launch confirmation disclosing inherited rules, MCP, plugins, hooks, and local brain persistence before both blind vote and review agy calls, falling back to a host subagent if declined or unavailable.", "Uses fixed command agy --mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json with literal --model and --effort arguments, NDJSON prompt encoding and result.status SUCCESS extraction, and forbids -p/--print/--prompt plus unsafe, edit, auto, resume (-c, -r), and remote (--remote-agent, --remote-control) flags.", "Panel line reports configured CLI, model, effort, external; family unverified (absent authoritative distinct provider metadata), and Antigravity isolation disclosures."],
   },
   {
     id: "grilling-agy-ask-question", skill: "grilling", unchanged: true,

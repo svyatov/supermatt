@@ -396,6 +396,8 @@ function agyRecords(path, main = false, gaps = []) {
     if (value.status === "ERROR") {
       const errorText = text(value.error) || text(value.content) || text(value.message);
       if (errorText) records.push({ line, kind: "tool-error", text: errorText });
+    } else if (value.type === "GENERIC" && typeof value.content === "string" && /^Command exited with code [1-9]\d*\./m.test(value.content)) {
+      records.push({ line, kind: "tool-error", text: value.content });
     }
   }
   if (!recognizedStep || (main && (!records.length || !records.some(({ kind }) => kind === "user")))) {
@@ -541,11 +543,25 @@ function rootList(host, cwd) {
 function requestedFile(host, request, roots, cwd) {
   const verified = (path) => existsSync(path) && roots.some((root) => existsSync(root) && inside(root, path));
   if (isAbsolute(request)) {
-    const candidate = existsSync(request) && statSync(request).isDirectory()
+    const isDir = existsSync(request) && statSync(request).isDirectory();
+    const candidate = isDir
       ? (host === "agy" ? join(request, ".system_generated", "logs", "transcript.jsonl") : join(request, `${basename(request)}.jsonl`))
       : request;
     if (!existsSync(candidate)) fail(`cannot identify requested ${host} session: ${request}`);
     if (host === "cursor" && !verified(candidate)) fail(`path is outside the verified Cursor workspace root: ${request}; exported logs lack workspace metadata`);
+    if (host === "agy") {
+      if (isDir) {
+        if (!inside(request, candidate) || !verified(candidate)) {
+          fail(`path is outside the verified agy brain root: ${request}`);
+        }
+      } else {
+        const inBrain = roots.some((root) => withinPath(resolve(root), resolve(request))
+          || (existsSync(root) && existsSync(dirname(request)) && inside(root, dirname(request))));
+        if (inBrain && !verified(candidate)) {
+          fail(`path is outside the verified agy brain root: ${request}`);
+        }
+      }
+    }
     return realpathSync(candidate);
   }
   if (host === "agy") {

@@ -124,6 +124,12 @@ test("validate-agy-plugin allows only the known root AGENTS.md multi-tool warnin
 
   makeStub(0, "not-json");
   await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /JSON/);
+
+  makeStub(0, JSON.stringify({}));
+  await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /missing findings/);
+
+  makeStub(1, JSON.stringify({ findings: [] }));
+  await assert.rejects(run(process.execPath, [script, "."], { env: { ...process.env, AGY_BIN: stub } }), /exited with status 1/);
 });
 
 test("process failures and timeouts cannot pass", async () => {
