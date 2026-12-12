@@ -5,6 +5,7 @@ import { chmodSync, cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlin
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { anyAncestorInside, inside, resolveRoot, safeRealpath } from "../skills/retro/scripts/session-evidence.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (...parts) => join(here, "fixtures", "session-evidence", ...parts);
@@ -1410,4 +1411,83 @@ test("Antigravity extracts CHECKPOINT summaries and reports gaps for missing ful
   ]);
   assert.ok(output.gaps.some((gap) => /truncated step_index 2 not found in transcript_full\.jsonl/.test(gap)));
   assert.ok(output.gaps.some((gap) => /agy subagent conv-absent transcript is missing/.test(gap)));
+});
+
+test("Antigravity tolerates ENOTDIR and ELOOP on secondary brain roots and earlier workspaceUris entries", (t) => {
+  const home = workspace(t);
+  const cliConv = join(home, ".gemini", "antigravity-cli", "brain", "conv-1");
+  const main = join(cliConv, ".system_generated", "logs", "transcript.jsonl");
+  const subMeta = join(cliConv, ".system_generated", "subagents", "sub.json");
+  const matchingCwd = join(home, "real-project");
+  const regularFile = join(home, "not-a-dir");
+  mkdirSync(dirname(main), { recursive: true });
+  mkdirSync(dirname(subMeta), { recursive: true });
+  mkdirSync(matchingCwd, { recursive: true });
+  writeFileSync(regularFile, "file\n");
+  writeFileSync(main, JSON.stringify({ step_index: 0, source: "USER", type: "USER_INPUT", status: "DONE", content: "Valid session" }) + "\n");
+  writeFileSync(subMeta, JSON.stringify({
+    workspaceUris: [`file://${regularFile}/subdir`, `file://${matchingCwd}`],
+  }));
+
+  // Regular file at ~/.gemini/antigravity triggers ENOTDIR when checking ~/.gemini/antigravity/brain.
+  const legacyDir = join(home, ".gemini", "antigravity");
+  writeFileSync(legacyDir, "not a directory\n");
+  const withEnotdir = run(["--host", "agy", "--cwd", matchingCwd, "--session", "conv-1"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: "",
+  });
+  assert.equal(withEnotdir.status, 0, withEnotdir.stderr);
+  const enotdirOut = JSON.parse(withEnotdir.stdout);
+  assert.deepEqual(texts(enotdirOut), ["Valid session"]);
+  assert.deepEqual(enotdirOut.gaps, []);
+
+  // Symlink loop at ~/.gemini/antigravity/brain triggers ELOOP.
+  rmSync(legacyDir);
+  mkdirSync(legacyDir, { recursive: true });
+  const loopBrain = join(legacyDir, "brain");
+  symlinkSync(loopBrain, loopBrain);
+  const withEloop = run(["--host", "agy", "--cwd", matchingCwd, "--session", "conv-1"], {
+    HOME: home,
+    AGY_APP_DATA_DIR: "",
+  });
+  assert.equal(withEloop.status, 0, withEloop.stderr);
+  const eloopOut = JSON.parse(withEloop.stdout);
+  assert.deepEqual(texts(eloopOut), ["Valid session"]);
+  assert.deepEqual(eloopOut.gaps, []);
+});
+
+test("path containment helpers handle EPERM, EACCES, missing-path errors, and rethrow unexpected errors deterministically", () => {
+  const err = (code) => Object.assign(new Error(code), { code });
+  const brain = "/home/user/.gemini/antigravity-cli/brain";
+  const inBrainFile = `${brain}/conv-1/.system_generated/logs/transcript.jsonl`;
+  const outsideFile = "/var/folders/x/T/exported.jsonl";
+  const deniedAncestor = "/var/folders/x";
+  const aliasEscape = "/alias/brain/conv-link/.system_generated/logs/transcript.jsonl";
+
+  for (const deniedCode of ["EPERM", "EACCES"]) {
+    const stub = (p) => {
+      if (p === brain || p === deniedAncestor) throw err(deniedCode);
+      if (p === "/alias/brain") return brain;
+      if (p === aliasEscape) return "/outside/secret.jsonl";
+      return p;
+    };
+    assert.equal(resolveRoot(brain, stub), brain);
+    assert.equal(safeRealpath(brain, stub), null);
+    assert.equal(inside(brain, inBrainFile, stub), true);
+    assert.equal(inside(brain, outsideFile, stub), false);
+    assert.equal(anyAncestorInside(brain, outsideFile, stub), false);
+    assert.equal(anyAncestorInside(brain, aliasEscape, stub), true);
+  }
+
+  for (const missingCode of ["ENOENT", "ENOTDIR", "ELOOP", "ENAMETOOLONG"]) {
+    const missingStub = () => { throw err(missingCode); };
+    assert.equal(resolveRoot(brain, missingStub), null);
+    assert.equal(safeRealpath(brain, missingStub), null);
+    assert.equal(inside(brain, inBrainFile, missingStub), false);
+    assert.equal(anyAncestorInside(brain, outsideFile, missingStub), false);
+  }
+
+  const ioStub = () => { throw err("EIO"); };
+  assert.throws(() => safeRealpath(brain, ioStub), /EIO/);
+  assert.throws(() => resolveRoot(brain, ioStub), /EIO/);
 });

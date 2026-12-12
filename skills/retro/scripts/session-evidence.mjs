@@ -9,38 +9,38 @@ import { parseArgs } from "node:util";
 
 const AGY_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const AGY_NONZERO_EXIT = /^(?:(?:Created At|Completed At|Duration):[^\r\n]*\r?\n)*Command exited with code [1-9]\d*\./;
+const MISSING_PATH_ERRORS = new Set(["ENOENT", "ENOTDIR", "ELOOP", "ENAMETOOLONG"]);
+const DENIED_PATH_ERRORS = new Set(["EPERM", "EACCES"]);
 const agyTranscriptPath = (convDir) => join(convDir, ".system_generated", "logs", "transcript.jsonl");
 
-function safeRealpath(path) {
+export function safeRealpath(path, realpath = realpathSync) {
   try {
-    return realpathSync(path);
+    return realpath(path);
   } catch (error) {
-    if (error?.code === "EPERM" || error?.code === "EACCES" || error?.code === "ENOENT") return null;
+    if (MISSING_PATH_ERRORS.has(error?.code) || DENIED_PATH_ERRORS.has(error?.code)) return null;
     throw error;
   }
 }
 
-function resolveRoot(root) {
+export function resolveRoot(root, realpath = realpathSync) {
   try {
-    return realpathSync(root);
+    return realpath(root);
   } catch (error) {
-    if (error?.code === "ENOENT") return null;
-    if (error?.code === "EPERM" || error?.code === "EACCES") return resolve(root);
+    if (MISSING_PATH_ERRORS.has(error?.code)) return null;
+    if (DENIED_PATH_ERRORS.has(error?.code)) return resolve(root);
     throw error;
   }
 }
 
-function anyAncestorInside(root, target) {
-  const resolvedRoot = resolveRoot(root);
+export function anyAncestorInside(root, target, realpath = realpathSync) {
+  const resolvedRoot = resolveRoot(root, realpath);
   if (!resolvedRoot) return false;
   const resolvedTarget = resolve(target);
   if (withinPath(resolve(root), resolvedTarget) || withinPath(resolvedRoot, resolvedTarget)) return true;
   let current = resolvedTarget;
   while (true) {
-    if (existsSync(current)) {
-      const realCurrent = safeRealpath(current);
-      if (realCurrent && withinPath(resolvedRoot, realCurrent)) return true;
-    }
+    const realCurrent = safeRealpath(current, realpath);
+    if (realCurrent && withinPath(resolvedRoot, realCurrent)) return true;
     const parent = dirname(current);
     if (parent === current) return false;
     current = parent;
@@ -51,10 +51,10 @@ function fail(message) {
   throw new Error(message);
 }
 
-function inside(root, path) {
-  const realTarget = safeRealpath(path);
+export function inside(root, path, realpath = realpathSync) {
+  const realTarget = safeRealpath(path, realpath);
   if (realTarget === null) return false;
-  const resolvedRoot = resolveRoot(root);
+  const resolvedRoot = resolveRoot(root, realpath);
   return resolvedRoot !== null && withinPath(resolvedRoot, realTarget);
 }
 
@@ -708,19 +708,23 @@ function evidence(host, cwd, requests) {
   return { host, sessions, gaps };
 }
 
-try {
-  const { values } = parseArgs({
-    options: {
-      host: { type: "string" },
-      cwd: { type: "string" },
-      session: { type: "string", multiple: true, default: [] },
-    },
-    strict: true,
-  });
-  if (!Object.hasOwn(HOST_ADAPTERS, values.host)) fail(`unknown host: ${values.host ?? "missing"}`);
-  if (!values.cwd || !isAbsolute(values.cwd)) fail("--cwd must be an absolute path");
-  process.stdout.write(`${JSON.stringify(evidence(values.host, resolve(values.cwd), values.session))}\n`);
-} catch (error) {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
+const invoked = process.argv[1] ? (safeRealpath(process.argv[1]) ?? resolve(process.argv[1])) : null;
+const selfPath = safeRealpath(fileURLToPath(import.meta.url)) ?? resolve(fileURLToPath(import.meta.url));
+if (invoked === selfPath) {
+  try {
+    const { values } = parseArgs({
+      options: {
+        host: { type: "string" },
+        cwd: { type: "string" },
+        session: { type: "string", multiple: true, default: [] },
+      },
+      strict: true,
+    });
+    if (!Object.hasOwn(HOST_ADAPTERS, values.host)) fail(`unknown host: ${values.host ?? "missing"}`);
+    if (!values.cwd || !isAbsolute(values.cwd)) fail("--cwd must be an absolute path");
+    process.stdout.write(`${JSON.stringify(evidence(values.host, resolve(values.cwd), values.session))}\n`);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
 }
